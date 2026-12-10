@@ -10,7 +10,8 @@ const load = (k, d) => { try { return Object.assign({}, d, JSON.parse(localStora
 const loadArr = k => { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const prefs = load(LS, { ex: 'pulldown', h: 180.5, model: 'heavy' });
+const prefs = load(LS, { ex: 'pulldown', h: 180.5, model: 'heavy', style: 'panel' });
+const EQN = { machine: 'Machine', cable: 'Cable', free: 'Free weight', bw: 'Bodyweight' };
 const q = new URLSearchParams(location.search + (location.hash.startsWith('#') ? '&' + location.hash.slice(1) : ''));
 if (q.get('ex') && EX[q.get('ex')]) prefs.ex = q.get('ex');
 const slot = /^[a-z0-9_]{1,24}$/i.test(q.get('k') || '') ? q.get('k') : null;
@@ -173,13 +174,12 @@ function renderSummary() {
   h += '<div class="chips">' + reps.map(r => '<span class="chip ' + (r.verdict === 'partial' ? 'p' : r.verdict === 'stretch partial' ? 's' : '') + '"><b>' + r.score + '</b>' + (r.verdict === 'full' ? 'rep ' + r.i : r.verdict) + '</span>').join('') + '</div>';
   const peaks = reps.map(r => r.peak).filter(isFinite);
   if (peaks.length) h += '<p class="note">Peak speed ' + Math.min(...peaks).toFixed(2) + '–' + Math.max(...peaks).toFixed(2) + ' m/s' + (A.vLoss != null && reps.length > 2 ? ' · last rep ' + Math.round(A.vLoss * 100) + '% slower than your fastest' : '') + '.</p>';
-  if (A.fixes.length) {
-    h += '<span class="eyebrow">Fix first</span><ul class="fixes">' + A.fixes.map(f => {
-      const worst = reps.flatMap(r => r.checks.filter(c => c.id === f.id && c.lost > 0)), fault = worst.some(c => c.status === 'fault');
-      return '<li class="' + (fault ? 'f' : '') + '"><i></i><span><b>' + esc(f.fix || f.label) + '</b><small>' + esc(f.label) + ' · rep' + (f.reps.length > 1 ? 's ' : ' ') + f.reps.join(', ') + ' · ' + worst.map(c => RD.fmt(c.v, c.unit, c.signed)).join(', ') + '</small></span></li>';
-    }).join('') + '</ul>';
-  } else if (reps.length) h += '<p class="tip"><b>Every rep hit every check.</b></p>';
-  if (A.strengths.length) h += '<span class="eyebrow">Doing well</span><ul class="fixes">' + A.strengths.slice(0, 4).map(s => '<li class="g"><i></i><span>' + esc(s) + '</span></li>').join('') + '</ul>';
+  h += '<div class="tiles">' + [['Peak speed', A.peakAll != null ? A.peakAll.toFixed(2) : '–', 'm/s'], ['Time under tension', A.tut != null ? Math.round(A.tut) : '–', 's']]
+    .map(t => '<div class="tile"><small>' + t[0] + '</small><b>' + t[1] + '<i>' + t[2] + '</i></b></div>').join('') + '</div>';
+  const roms = reps.map(r => r.rom).filter(isFinite), mx = Math.max(1, ...roms), med = roms.length ? roms.slice().sort((a, b) => a - b)[roms.length >> 1] : 0;
+  if (roms.length) h += '<div class="row" style="justify-content:space-between"><span class="eyebrow">Range of motion</span><span class="note">' + (A.romUnit === '°' ? 'degrees' : A.romUnit || 'range') + ' per rep</span></div><div class="rom">' +
+    reps.map(r => { const c = r.verdict === 'partial' ? 'p' : r.verdict === 'stretch partial' || r.rom < med * 0.88 ? 's' : ''; return '<div>' + (isFinite(r.rom) ? Math.round(r.rom) : '–') + '<span class="' + c + '" style="height:' + Math.max(4, Math.round((r.rom || 0) / mx * 80)) + 'px"></span>' + r.i + '</div>'; }).join('') + '</div>';
+  if (A.notes && A.notes.length) h += '<span class="eyebrow">Coach notes</span><ul class="notes">' + A.notes.map(n => '<li class="' + n.kind + '"><i>' + (n.kind === 'good' ? '✓' : n.kind === 'info' ? 'i' : '!') + '</i><span><b>' + esc(n.title) + '</b>' + esc(n.text) + '</span></li>').join('') + '</ul>';
   const notes = [];
   notes.push('Seen from the ' + (A.view === 'oblique' ? 'side, at an angle' : A.view) + (A.view === 'side' || A.view === 'oblique' ? ' (your ' + A.side + ' side nearest the camera)' : '') + '. Tracked ' + Math.round(A.coverage * 100) + '% of the clip.');
   if (A.cal && A.cal.ok) notes.push(A.cal.text);
@@ -235,7 +235,8 @@ async function exportVideo() {
   if (exporting) return;
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { alert('This browser can’t record video. Try Chrome.'); return; }
   setPlay(false); exporting = true; outFile = null;
-  const W = 1080, H = Math.max(1350, Math.ceil((RD.panelHeight(A) + 24) / 2) * 2);
+  const full = prefs.style === 'full', opt = { title: A.title, eq: EQN[(EX[A.exId] || {}).eq] || '' };
+  const W = 1080, H = full ? 1920 : Math.max(1350, Math.ceil((RD.panelHeight(A) + 24) / 2) * 2);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
   const prev = $('savePrev'), pctx2 = prev.getContext('2d'); prev.width = 360; prev.height = Math.round(360 * H / W);
   $('saveSheet').hidden = false; $('saveDone').hidden = true; $('saveBar').style.width = '0%'; $('saveTitle').textContent = 'Making your video'; $('saveMsg').textContent = 'Rendering at normal speed…';
@@ -245,7 +246,7 @@ async function exportVideo() {
   const stopped = new Promise(r => { rec.onstop = r; });
   video.pause(); video.playbackRate = 1;
   await new Promise(r => { video.addEventListener('seeked', r, { once: true }); video.currentTime = 0; });
-  const draw = t => { RD.composite(ctx, A, video, W, H, t, { title: A.title }); pctx2.drawImage(cv, 0, 0, prev.width, prev.height); $('saveBar').style.width = Math.round(t / video.duration * 100) + '%'; };
+  const draw = t => { if (full) RD.hud(ctx, A, video, W, H, t, opt); else RD.composite(ctx, A, video, W, H, t, opt); pctx2.drawImage(cv, 0, 0, prev.width, prev.height); $('saveBar').style.width = Math.round(t / video.duration * 92) + '%'; };
   draw(0); rec.start(500);
   await new Promise(res => {
     const cb = (now, md) => { if (!exporting) { res(); return; } draw(md.mediaTime); if (video.ended || md.mediaTime >= video.duration - 0.03) { res(); return; } video.requestVideoFrameCallback(cb); };
@@ -253,12 +254,19 @@ async function exportVideo() {
     video.requestVideoFrameCallback(cb); video.play().catch(res);
   });
   draw(video.duration); await new Promise(r => setTimeout(r, 300));
+  // the set summary slides up over the last frame and holds for a few seconds
+  $('saveMsg').textContent = 'Adding the set summary…';
+  await new Promise(res => {
+    const t0 = performance.now(), len = 5200;
+    const step = () => { if (!exporting) { res(); return; } const el = performance.now() - t0; RD.summaryCard(ctx, A, video, W, H, el / 600, opt); pctx2.drawImage(cv, 0, 0, prev.width, prev.height); $('saveBar').style.width = Math.round(92 + 8 * el / len) + '%'; if (el >= len) res(); else requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
   rec.stop(); await stopped; video.pause();
   if (!exporting) return;
   exporting = false;
   const type = (rec.mimeType || mime || 'video/webm').split(';')[0], ext = type.includes('mp4') ? 'mp4' : 'webm';
   const d = new Date(), ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const name = 'Set review ' + A.title.replace(/[^A-Za-z0-9 -]/g, '') + ' ' + ymd + '.' + ext;
+  const name = 'Set review ' + A.title.replace(/[^A-Za-z0-9 -]/g, '') + ' ' + ymd + (full ? ' full screen' : '') + '.' + ext;
   outFile = new File(chunks, name, { type });
   const url = URL.createObjectURL(outFile);
   $('dlLink').href = url; $('dlLink').download = name;
@@ -269,6 +277,12 @@ async function exportVideo() {
   window.__lastExport = { name, size: outFile.size, type };
 }
 $('saveBtn').addEventListener('click', exportVideo);
+function syncStyle() {
+  document.querySelectorAll('[data-style]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.style === prefs.style)));
+  $('styleNote').textContent = prefs.style === 'full' ? 'Full-screen phone video (9:16): the lift fills the frame with a live dashboard, then the set summary. Ready for a story or status.' : 'The replay with the coach panel beside the lift, then the set summary. Ready to share.';
+}
+document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => { prefs.style = b.dataset.style; save(LS, prefs); syncStyle(); }));
+syncStyle();
 $('shareBtn').addEventListener('click', () => { if (outFile) navigator.share({ files: [outFile], title: 'Set review · ' + A.title }).catch(() => {}); });
 $('saveClose').addEventListener('click', () => { exporting = false; $('saveSheet').hidden = true; video.pause(); paint(video.currentTime, true); });
 

@@ -97,6 +97,21 @@ input[type=range]{flex:1;accent-color:var(--cyan);min-width:0;height:44px}
 .fixes li i{width:12px;height:12px;border-radius:3px;margin-top:5px;background:var(--amber)}
 .fixes li.f i{background:var(--magenta)} .fixes li.g i{background:var(--lime)}
 .fixes small{display:block;color:var(--ink-2);font-size:13px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--surface-2);border-radius:14px;padding:10px 12px}
+.tile small{display:block;color:var(--ink-2);font-size:13px}
+.tile b{font-size:30px;font-weight:900;font-stretch:112%}
+.tile b i{font-style:normal;font-size:14px;font-weight:700;margin-left:3px}
+.rom{display:flex;align-items:flex-end;gap:6px;height:120px;padding-top:18px}
+.rom div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--ink-2);gap:3px;min-width:0}
+.rom span{display:block;width:100%;border-radius:6px 6px 3px 3px;background:var(--lime)}
+.rom span.s{background:var(--amber)} .rom span.p{background:var(--magenta)}
+.notes{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
+.notes li{display:grid;grid-template-columns:26px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px;color:var(--ink-2)}
+.notes li:first-child{border-top:0}
+.notes li b{display:block;color:var(--ink);font-size:16px;margin-bottom:2px}
+.notes li i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:900;color:#10130A;font-size:14px;background:var(--lime)}
+.notes li.warn i{background:var(--amber)} .notes li.fix i{background:var(--magenta)} .notes li.info i{background:var(--cyan)}
 textarea.code{width:100%;min-height:64px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-2);color:var(--ink-2);font:12px/1.35 ui-monospace,Menlo,monospace;padding:8px;resize:none}
 .sheet{position:fixed;inset:0;z-index:20;background:rgba(5,7,10,.78);display:flex;align-items:center;justify-content:center;padding:20px}
 .sheet .card{max-width:440px;width:100%}
@@ -168,8 +183,9 @@ textarea.code{width:100%;min-height:64px;border-radius:12px;border:1.5px solid v
       <div class="card" id="sumCard"></div>
       <div class="card">
         <span class="eyebrow">Keep it</span>
+        <div class="seg" role="group" aria-label="Video style"><button type="button" data-style="panel" aria-pressed="true">Coach panel</button><button type="button" data-style="full" aria-pressed="false">Full screen</button></div>
         <div class="row"><button type="button" class="btn cy" id="saveBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Save video</button></div>
-        <p class="note">Makes a video like the replay above, with the coach panel beside the lift, ready to share.</p>
+        <p class="note" id="styleNote">The replay with the coach panel beside the lift, then the set summary. Ready to share.</p>
       </div>
       <div class="card">
         <span class="eyebrow">Save it in Daily Vitals</span>

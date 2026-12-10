@@ -505,6 +505,7 @@
       var sm = 0, cn = 0; for (i = rep.concSeg[0]; i <= rep.concSeg[1]; i++) if (isN(R.speed[i])) { sm += R.speed[i]; cn++; }
       rep.mean = cn ? sm / cn : NaN;
       rep.travel = R.cm(G.dist(R.load(c0), R.load(c1)));
+      rep.rom = isN(yE) && isN(oB) ? Math.abs(yE - oB) : NaN;   // range of motion in the path's own unit (cm or °)
       return rep;
     });
     reps.forEach(function (rep, ri) {
@@ -577,6 +578,11 @@
     var peaks = reps.map(function (r) { return r.peak; }).filter(isN);
     var vLoss = peaks.length > 1 ? 1 - peaks[peaks.length - 1] / Math.max.apply(null, peaks) : null;
 
+    var tut = reps.reduce(function (a, r) { return a + Math.max(0, r.e1 - r.c0) / HZ; }, 0);
+    var peakAll = peaks.length ? Math.max.apply(null, peaks) : null;
+    var romUnit = prof.generic ? (rule.rel ? '' : rule.unit) : prof.pos.unit;
+    var notes = coachNotes(reps, prof, rule, vLoss);
+
     var warn = (fe.warn || []).filter(function (w) { return !/angled rather than side-on|reads best from the front/.test(w) || (prof.generic && w); });
     if (V.view === 'oblique') warn.push('The camera is at an angle, so angles and cm are approximate. Side-on (or straight behind for pulldowns) reads best.');
     if (!cal.ok) warn.push(cal.text);
@@ -586,11 +592,89 @@
       id: id, family: fam || 'generic', view: V.view, side: s ? 'right' : 'left', facing: V.facing, coverage: T.coverage,
       t0: T.t0, hz: HZ, n: n, duration: n / HZ, w: raw.w, h: raw.h, cal: cal, profile: prof, R: R, T: T, G: G, fe: fe,
       pos: R.pos, posLabel: prof.pos.label, posUnit: prof.pos.unit, speed: R.speed, vUp: R.vUp, vFwd: R.vFwd,
-      reps: reps, score: setScore, fixes: fixes, strengths: strengths, vLoss: vLoss, warn: warn,
+      reps: reps, score: setScore, fixes: fixes, strengths: strengths, vLoss: vLoss, warn: warn, notes: notes, tut: tut, peakAll: peakAll, romUnit: romUnit,
       live: prof.live(V.view === 'side' || V.view === 'oblique' ? 'side' : 'front'),
       drawSpec: prof.draw(V.view === 'side' || V.view === 'oblique' ? 'side' : 'front'),
       phaseAt: function (i) { return phaseAt(reps, i); }, repAt: function (i) { return repAt(reps, i); }
     };
+  }
+
+  /* ---------- coach notes: a few plain sentences about the set, each with its numbers ---------- */
+  var BAD = { chest: 'Bar stopped short of the chest', stretch: 'Short stretch at the top', lean: 'Leaning back too far', swing: 'Body swinging',
+    hips: 'Hips lifting off the seat', ecc: 'Fast return', level: 'Bar tilted at the bottom', elbows: 'Elbows uneven', shoulders: 'Shoulders uneven',
+    depress: 'Shoulders not pulled down', forearm: 'Forearms angled at the bottom', reach: 'Short reach at the front', pull: 'Short pull',
+    still: 'Torso moving', squeeze: 'No squeeze at the back', depth: 'Not deep enough', lock: 'Short lockout', pad: 'Back leaving the pad',
+    bottom: 'Short range at the bottom', arch: 'Arching off the pad', top: 'Short curl at the top', pinned: 'Elbows drifting', heels: 'Heels lifting',
+    stand: 'Not standing all the way up', knees: 'Knees bending too much', press: 'Short press' };
+  function fmtN(v, unit) {
+    if (!isN(v)) return '–';
+    var a = unit === 's' || unit === '×' || (unit === 'cm' && Math.abs(v) < 10) ? Math.round(v * 10) / 10 : unit === 'm/s' ? Math.round(v * 100) / 100 : Math.round(v);
+    return a + (unit === '°' ? '°' : unit === '×' ? '×' : unit ? ' ' + unit : '');
+  }
+  function rangeTxt(vals, unit) {
+    vals = vals.filter(isN); if (!vals.length) return '–';
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var a = fmtN(lo, unit), b = fmtN(hi, unit);
+    if (a === b) return a;
+    return fmtN(lo, '').replace(/ $/, '') + '–' + b;
+  }
+  function repList(list) {
+    if (!list.length) return '';
+    var runs = [], st = list[0], pv = list[0];
+    for (var i = 1; i <= list.length; i++) { var x = list[i]; if (x === pv + 1) { pv = x; continue; } runs.push(st === pv ? String(st) : pv === st + 1 ? st + ', ' + pv : st + '–' + pv); st = pv = x; }
+    if (list.length === 2 && runs.length === 1) runs = [String(list[0]), String(list[1])];
+    if (runs.length === 1 && /, /.test(runs[0])) runs = runs[0].split(', ');
+    return (list.length === 1 ? 'rep ' : 'reps ') + (runs.length > 1 ? runs.slice(0, -1).join(', ') + ' and ' + runs[runs.length - 1] : runs[0]);
+  }
+  function targetTxt(c, unit) {
+    var lo = c.good[0], hi = c.good[1];
+    if (!isFinite(lo)) return 'under ' + fmtN(hi, unit);
+    if (!isFinite(hi)) return 'at least ' + fmtN(lo, unit);
+    return fmtN(lo, '') + '–' + fmtN(hi, unit);
+  }
+  function overlap(a, b) {   // the two groups' values look the same once rounded: comparing them would read as nonsense
+    var va = a.map(function (x) { return x.c.v; }).filter(isN), vb = b.map(function (x) { return x.c.v; }).filter(isN);
+    if (!va.length || !vb.length) return true;
+    var r = function (v) { return Math.round(v * 10) / 10; };
+    return r(Math.min.apply(null, va)) <= r(Math.max.apply(null, vb)) && r(Math.min.apply(null, vb)) <= r(Math.max.apply(null, va));
+  }
+  function coachNotes(reps, prof, rule, vLoss) {
+    var notes = [], byId = {}, order = [];
+    reps.forEach(function (r) { r.checks.forEach(function (c) { if (c.info || c.status === 'na') return; if (!byId[c.id]) { byId[c.id] = []; order.push(c.id); } byId[c.id].push({ r: r.i, c: c }); }); });
+    var intoConc = rule.ecc === 'from', ph = prof.phases, concW = intoConc ? ph.into : ph.out, eccW = intoConc ? ph.out : ph.into;
+    var checkDef = function (id) { var c = null; (prof.checks ? prof.checks('side').concat(prof.checks('front')) : []).forEach(function (d) { if (d.id === id && !c) c = d; }); return c; };
+    // what went well
+    var ecc = byId.ecc || [], eccGood = ecc.filter(function (x) { return x.c.status === 'good'; });
+    if (ecc.length && eccGood.length >= Math.ceil(ecc.length * 0.75)) {
+      notes.push({ kind: 'good', title: 'Strong, controlled ' + eccW, text: 'Most reps took ' + rangeTxt(eccGood.map(function (x) { return x.c.v; }), 's') + ' on the ' + eccW + ' versus ' +
+        rangeTxt(reps.map(function (r) { return r.tConc; }), 's') + ' on the ' + concW + '. That slow ' + eccW + ' keeps the muscle under tension.' });
+    } else {
+      var allGood = order.filter(function (id) { return byId[id].length === reps.length && byId[id].every(function (x) { return x.c.status === 'good'; }) && byId[id][0].c.pts >= 10; });
+      if (allGood.length) { var g = byId[allGood[0]]; notes.push({ kind: 'good', title: g[0].c.label + ', every rep', text: rangeTxt(g.map(function (x) { return x.c.v; }), g[0].c.unit) + ' across the set' + (checkDef(allGood[0]) ? ' (target ' + targetTxt(checkDef(allGood[0]), g[0].c.unit) + ').' : '.') }); }
+    }
+    // what to fix: the costliest checks, with the reps they hit and the reps that got it right
+    order.map(function (id) { return { id: id, list: byId[id], lost: byId[id].reduce(function (a, x) { return a + (x.c.lost || 0); }, 0) }; })
+      .filter(function (o) { return o.lost >= 5 || o.list.some(function (x) { return x.c.status === 'fault'; }); }).sort(function (a, b) { return b.lost - a.lost; }).slice(0, 2)
+      .forEach(function (o) {
+        var bad = o.list.filter(function (x) { return x.c.lost > 0; }), ok = o.list.filter(function (x) { return !(x.c.lost > 0); }), c0 = o.list[0].c, def = checkDef(o.id), unit = c0.unit;
+        var every = bad.length === reps.length;
+        var title = (BAD[o.id] || c0.label) + (every ? ' on every rep' : ' on ' + repList(bad.map(function (x) { return x.r; })));
+        var badVals = bad.map(function (x) { return x.c.v; }), badTxt = rangeTxt(badVals, unit);
+        if (def && [def.good[0], def.good[1]].some(function (e) { return isFinite(e) && badTxt.indexOf(fmtN(e, '').trim()) >= 0; }))   // 1.15 s would read as the 1.2 s target
+          badTxt = badVals.filter(isN).map(function (v) { return Math.round(v * 100) / 100; }).sort(function (a, b) { return a - b; }).filter(function (v, i, a) { return i === 0 || i === a.length - 1; }).filter(function (v, i, a) { return i === 0 || v !== a[0]; }).join('–') + (unit === '°' ? '°' : unit ? ' ' + unit : '');
+        var text = c0.label + ': ' + badTxt + (every ? ' on every rep' : ' on ' + repList(bad.map(function (x) { return x.r; })) +
+          (ok.length && !overlap(bad, ok) ? ', versus ' + rangeTxt(ok.map(function (x) { return x.c.v; }), unit) + ' on ' + repList(ok.map(function (x) { return x.r; })) : '')) +
+          (def ? ' (target ' + targetTxt(def, unit) + ')' : '') + '. ' + (c0.fix || '') + (/[.!]$/.test(c0.fix || '') ? '' : '.');
+        notes.push({ kind: bad.some(function (x) { return x.c.status === 'fault'; }) ? 'fix' : 'warn', title: title, text: text.replace(/\.\.$/, '.') });
+      });
+    // how hard the set was, from the speed
+    var pk = reps.map(function (r) { return r.peak; }).filter(isN);
+    if (pk.length >= 3 && isN(vLoss)) {
+      if (vLoss >= 0.2) notes.push({ kind: 'info', title: 'Speed fell ' + Math.round(vLoss * 100) + '% by the end', text: 'Peak ' + concW + ' speed went from ' + fmtN(Math.max.apply(null, pk), 'm/s') + ' at best to ' + fmtN(pk[pk.length - 1], 'm/s') + ' on the last rep, a sign the set finished close to failure.' });
+      else if (vLoss < 0.1 && pk.length >= 5) notes.push({ kind: 'info', title: 'Speed held steady', text: 'Your last rep was within 10% of your fastest (' + fmtN(pk[pk.length - 1], 'm/s') + ' vs ' + fmtN(Math.max.apply(null, pk), 'm/s') + '), so you likely had several reps left. Fine for a warm-up; for a working set, add reps or weight.' });
+    }
+    if (!notes.some(function (n) { return n.kind === 'fix' || n.kind === 'warn'; }) && reps.length) notes.push({ kind: 'good', title: 'Every rep hit every check', text: 'Nothing to fix in this set. Keep the same setup and tempo, and add weight when the top of your rep range feels easy.' });
+    return notes.slice(0, 4);
   }
 
   function fr2v(f) { return f.partial ? 'partial' : f.sp ? 'stretch partial' : 'full'; }
