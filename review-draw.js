@@ -61,6 +61,9 @@
       footN: (function () { var h = near(29, 30), f = near(31, 32); return mid(h, f); })(),
       handN: hand(s) || hand(1 - s), sh0: P(11), sh1: P(12), el0: P(13), el1: P(14), hand0: hand(0), hand1: hand(1), hip0: P(23), hip1: P(24)
     };
+    if (A.view === 'front' || A.view === 'rear') {   // pair joints by screen side so limbs never cross
+      var q = A.R.scr(i); o.sh0 = q.sh[0]; o.sh1 = q.sh[1]; o.el0 = q.el[0]; o.el1 = q.el[1]; o.hand0 = q.hd[0]; o.hand1 = q.hd[1]; o.hip0 = q.hp[0]; o.hip1 = q.hp[1];
+    }
     o.neck = o.sh0 && o.sh1 ? [(o.sh0[0] + o.sh1[0]) / 2, (o.sh0[1] + o.sh1[1]) / 2 - 0.35 * Math.abs(o.sh0[0] - o.sh1[0])] : null;
     o.midHip = mid(o.hip0, o.hip1);
     return o;

@@ -204,9 +204,9 @@
           { label: 'Bar above the shoulders', unit: 'cm', f: function (R, i) { return R.pos[i]; }, at: function (R, i) { return R.load(i); } }];
         return [
           { label: 'Bar tilt', unit: 'cm', f: function (R, i) { return R.barTilt[i]; }, at: function (R, i) { return R.load(i); }, warn: [2, 4] },
-          { label: 'Elbow difference', unit: '°', f: function (R, i) { return R.elbowDiff[i]; }, at: function (R, i) { return R.G.P(EL[R.leftOnScreen], i); }, warn: [8, 15] },
+          { label: 'Elbow difference', unit: '°', f: function (R, i) { return R.elbowDiff[i]; }, at: function (R, i) { return R.scr(i).el[0]; }, warn: [8, 15] },
           { label: 'Shoulder tilt', unit: 'cm', f: function (R, i) { return R.shTilt[i]; }, at: function (R, i) { return R.G.mid(R.G.mid(R.G.P(11, i), R.G.P(12, i)), R.G.mid(R.G.P(23, i), R.G.P(24, i))); }, warn: [2, 4] },
-          { label: 'Elbows', unit: '°', f: function (R, i) { return R.elbowAvg[i]; }, at: function (R, i) { return R.G.P(EL[1 - R.leftOnScreen], i); }, info: true },
+          { label: 'Elbows', unit: '°', f: function (R, i) { return R.elbowAvg[i]; }, at: function (R, i) { return R.scr(i).el[1]; }, info: true },
           { label: 'Bar vs shoulders', unit: 'cm', f: function (R, i) { return R.pos[i]; }, info: true, signed: true }];
       },
       checks: function (v) {
@@ -447,8 +447,15 @@
 
     // angle series
     R.elbowNear = series(n, function (i) { return G.ang(R.near(SH, i), R.near(EL, i), G.hand(s, i) || R.near(WR, i)); });
-    var elbowL = series(n, function (i) { return G.ang(G.P(11, i), G.P(13, i), G.hand(0, i)); });
-    var elbowR = series(n, function (i) { return G.ang(G.P(12, i), G.P(14, i), G.hand(1, i)); });
+    // From the front or behind, the model sometimes swaps left and right for one joint but not the next;
+    // pairing each joint with its neighbour on the same side of the screen keeps the limbs from crossing.
+    R.scr = function (i) {
+      var srt = function (a, b) { var p = G.P(a, i), q2 = G.P(b, i); return p && q2 && p[0] > q2[0] ? [q2, p] : [p, q2]; };
+      var h0 = G.hand(0, i), h1 = G.hand(1, i);
+      return { sh: srt(11, 12), el: srt(13, 14), hd: h0 && h1 && h0[0] > h1[0] ? [h1, h0] : [h0, h1], hp: srt(23, 24) };
+    };
+    var sideAng = function (k) { return function (i) { var q2 = frontish ? R.scr(i) : null; return q2 ? G.ang(q2.sh[k], q2.el[k], q2.hd[k]) : G.ang(G.P(SH[k], i), G.P(EL[k], i), G.hand(k, i)); }; };
+    var elbowL = series(n, sideAng(0)), elbowR = series(n, sideAng(1));
     if (frontish) R.elbowNear = series(n, function (i) { return (elbowL[i] + elbowR[i]) / 2; });
     R.elbowAvg = series(n, function (i) { return (elbowL[i] + elbowR[i]) / 2; });
     R.elbowDiff = series(n, function (i) { return Math.abs(elbowL[i] - elbowR[i]); });
@@ -464,7 +471,7 @@
     });
     R.leanFwd = series(n, function (i) { return -R.lean[i]; });
     R.uarm = series(n, function (i) { var sh = R.near(SH, i), el = R.near(EL, i); return sh && el ? Math.atan2(Math.abs(el[0] - sh[0]), el[1] - sh[1]) * D : NaN; });
-    var forearm = function (sd, i) { var e = G.P(EL[sd], i), w = G.hand(sd, i); return e && w ? Math.atan2(Math.abs(w[0] - e[0]), Math.abs(e[1] - w[1])) * D : NaN; };
+    var forearm = function (sd, i) { var q2 = frontish ? R.scr(i) : null, e = q2 ? q2.el[sd] : G.P(EL[sd], i), w = q2 ? q2.hd[sd] : G.hand(sd, i); return e && w ? Math.atan2(Math.abs(w[0] - e[0]), Math.abs(e[1] - w[1])) * D : NaN; };
     R.forearmAvg = series(n, function (i) { return (forearm(0, i) + forearm(1, i)) / 2; });
     R.barTilt = series(n, function (i) { var a = G.hand(0, i), b = G.hand(1, i); return a && b ? R.cm(Math.abs(a[1] - b[1])) : NaN; });
     R.shTilt = series(n, function (i) { var a = G.P(11, i), b = G.P(12, i); return a && b ? R.cm(Math.abs(a[1] - b[1])) : NaN; });
