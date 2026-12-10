@@ -90,6 +90,7 @@ const evLine = m => '<span class="ev">' + EVL[m.ev] + '</span>' + (m.src && m.sr
 function showEx(){
   const rule = FormEngine.ruleFor(prefs.ex), x = EX[prefs.ex], it = item(cur);
   $('exName').textContent = x.n;
+  const rl = $('revLink'); if (rl) rl.href = 'review.html?ex=' + encodeURIComponent(prefs.ex) + (it ? '&k=' + encodeURIComponent(cur) : '');
   $('exMeta').textContent = (it ? it.s + ' · ' + Math.min(it.done, it.sets) + ' of ' + it.sets + ' sets · ' : '') + (EQN[x.eq] || '') + ' · ' + x.g;
   $('exCues').innerHTML = (x.c || []).map(c => '<li>' + esc(c) + '</li>').join('');
   if (!rule || rule.none) { $('exTip').textContent = rule && rule.none ? rule.none : 'No form check for this one yet.'; $('exChecks').innerHTML = ''; $('startBtn').disabled = true; return; }

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Set Review · Form Check</title>
+<meta name="description" content="Film a set, get every rep scored: bar path, bar speed, phases, checks with real numbers and what to fix.">
+<meta name="theme-color" content="#0B0D10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<style>
+/* Three screens: setup (pick exercise + clip), work (tracking the clip), review (replay + coach panel + summary).
+   Dark on purpose: it is a video tool and the panel colours (lime, amber, magenta, violet, cyan) need a dark ground. */
+:root{
+  --bg:#0B0D10; --surface:#15181D; --surface-2:#1D2128; --ink:#F2F4F7; --ink-2:#9AA3B0; --line:#2A3039;
+  --lime:#B6F03A; --on-lime:#10130A; --amber:#FFB21F; --magenta:#FF4FA0; --violet:#A996FF; --cyan:#27D6F2; --on-cyan:#05222A;
+  --f:"Archivo","Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f);-webkit-tap-highlight-color:transparent}
+body{font-size:16px;line-height:1.4}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+[hidden]{display:none!important}
+.screen{min-height:100vh;padding:calc(14px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.brand{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.brand h1{margin:0;font-weight:900;font-stretch:120%;font-size:28px;letter-spacing:-.01em;line-height:1}
+.brand h1 b{color:var(--lime);font-weight:900}
+.brand a{color:var(--ink-2);font-size:13px;font-weight:700;text-decoration:none}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-2)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.f{font-size:13px;font-weight:700;color:var(--ink-2)}
+select,input[type=number]{width:100%;min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface-2);padding:0 14px;font-weight:800;font-size:18px}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);background-position:calc(100% - 22px) 50%,calc(100% - 16px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:40px}
+.row{display:flex;gap:10px;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--surface-2);border:1.5px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{min-height:44px;border:0;border-radius:9px;background:transparent;font-weight:700;color:var(--ink-2)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.note{font-size:13px;color:var(--ink-2);margin:0}
+.tip{font-size:15px;margin:0}
+.btn{flex:1;min-height:58px;border-radius:16px;font-weight:900;font-stretch:115%;font-size:19px;letter-spacing:.02em;text-transform:uppercase;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--surface-2);color:var(--ink);border:1.5px solid var(--line);text-decoration:none}
+.btn.go{background:var(--lime);color:var(--on-lime);border-color:var(--lime)}
+.btn.cy{background:var(--cyan);color:var(--on-cyan);border-color:var(--cyan)}
+.btn.small{min-height:46px;font-size:15px;flex:none;padding:0 16px}
+.btn[disabled]{opacity:.5}
+.btn svg{width:22px;height:22px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.status{font-size:14px;color:var(--ink-2);min-height:20px;margin:0}
+.status.err{color:var(--magenta)}
+.hist{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.hist li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:baseline;font-size:14px;border-top:1px solid var(--line);padding-top:6px}
+.hist b{font-size:20px;font-weight:900;font-stretch:115%}
+.hist small{color:var(--ink-2)}
+.trend{display:flex;align-items:flex-end;gap:4px;height:40px}
+.trend i{flex:1;background:var(--cyan);border-radius:3px 3px 0 0;min-height:3px;opacity:.8}
+
+/* work */
+#work .stagebox{position:relative;width:100%;background:#000;border-radius:16px;overflow:hidden}
+#work video,#work canvas{display:block;width:100%;height:auto;max-height:62vh;object-fit:contain}
+#work canvas{position:absolute;inset:0;height:100%;pointer-events:none}
+.bar{height:10px;border-radius:6px;background:var(--surface-2);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--lime);transition:width .2s linear}
+
+/* review */
+#review{padding:0 0 calc(28px + env(safe-area-inset-bottom,0px))}
+.stage{position:sticky;top:0;z-index:4;background:#000;display:flex;flex-direction:column;align-items:center}
+.stage canvas{display:block;max-width:100%;touch-action:manipulation}
+.ctrl{position:sticky;z-index:4;background:rgba(11,13,16,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:8px max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px))}
+.ctrl .row{max-width:560px;margin:0 auto;gap:8px}
+.ib{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.ib svg{width:22px;height:22px}
+.ib.play{background:var(--cyan);border-color:var(--cyan);color:var(--on-cyan)}
+input[type=range]{flex:1;accent-color:var(--cyan);min-width:0;height:44px}
+.rate{min-width:52px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-2);font-weight:800;font-size:15px;flex:none}
+#panel{display:block;margin:0 auto;background:linear-gradient(#1C1A3A,#14132A)}
+.sum{padding:16px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px))}
+.big{display:flex;align-items:baseline;gap:8px}
+.big b{font-size:64px;font-weight:900;font-stretch:118%;line-height:.9}
+.big small{color:var(--ink-2);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border-radius:12px;padding:6px 10px;background:var(--surface-2);border:1.5px solid var(--line);font-size:13px;color:var(--ink-2);display:flex;flex-direction:column;align-items:center;min-width:56px}
+.chip b{font-size:22px;color:var(--ink);font-weight:900;font-stretch:115%;line-height:1.05}
+.chip.p{border-color:var(--magenta)} .chip.s{border-color:var(--amber)}
+.fixes{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.fixes li{display:grid;grid-template-columns:14px 1fr;gap:10px;font-size:15px}
+.fixes li i{width:12px;height:12px;border-radius:3px;margin-top:5px;background:var(--amber)}
+.fixes li.f i{background:var(--magenta)} .fixes li.g i{background:var(--lime)}
+.fixes small{display:block;color:var(--ink-2);font-size:13px}
+textarea.code{width:100%;min-height:64px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-2);color:var(--ink-2);font:12px/1.35 ui-monospace,Menlo,monospace;padding:8px;resize:none}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(5,7,10,.78);display:flex;align-items:center;justify-content:center;padding:20px}
+.sheet .card{max-width:440px;width:100%}
+.sheet canvas{width:100%;height:auto;border-radius:10px;background:#000}
+/* the clip keeps playing here while the canvas shows it: a hidden (display:none) video stops updating its frames */
+#ghost{position:fixed;left:0;top:0;width:4px;height:4px;overflow:hidden;opacity:.01;pointer-events:none;z-index:-1}
+#ghost video{width:4px;height:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="setup" class="screen">
+  <div class="wrap">
+    <div class="brand"><h1>SET <b>REVIEW</b></h1><a href="./">Form Check Live →</a></div>
+    <p class="note">Film one set, and every rep gets scored: bar path and speed, pull / hold / return times, checks with real numbers, and the one thing to fix. Tracking runs on your phone; the video never leaves it.</p>
+    <div class="card">
+      <label class="f" for="exSel">Exercise</label>
+      <select id="exSel"></select>
+      <p class="tip" id="exTip"></p>
+    </div>
+    <div class="card">
+      <div class="grid2">
+        <div><label class="f" for="hIn">Your height (cm)</label><input id="hIn" type="number" inputmode="decimal" min="120" max="230" step="0.5"></div>
+        <div><span class="f">Tracking</span><div class="seg" role="group" aria-label="Tracking model"><button type="button" data-m="heavy" aria-pressed="true">Accurate</button><button type="button" data-m="full" aria-pressed="false">Faster</button></div></div>
+      </div>
+      <p class="note">Your height turns pixels into cm and m/s. Accurate uses the large pose model (about 30 MB, downloaded once); Faster is quicker but misses more, especially filmed from behind.</p>
+    </div>
+    <div class="row">
+      <label class="btn go" for="pickIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2v8l-4-2"/></svg>Pick a video</label>
+      <label class="btn" for="camIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Film a set</label>
+    </div>
+    <input class="vh" id="pickIn" type="file" accept="video/*">
+    <input class="vh" id="camIn" type="file" accept="video/*" capture="environment">
+    <p class="status" id="setupStatus" aria-live="polite"></p>
+    <div class="card" id="histCard" hidden>
+      <div class="row" style="justify-content:space-between"><span class="eyebrow">Your reviews</span><span class="note" id="histNote"></span></div>
+      <div class="trend" id="trend" aria-hidden="true"></div>
+      <ul class="hist" id="histList"></ul>
+    </div>
+  </div>
+</section>
+
+<section id="work" class="screen" hidden>
+  <div class="wrap">
+    <div class="brand"><h1>READING <b>THE SET</b></h1><span class="eyebrow" id="workEx"></span></div>
+    <div class="stagebox"><video id="src" playsinline muted preload="auto"></video><canvas id="workOv"></canvas></div>
+    <div class="bar"><i id="workBar"></i></div>
+    <p class="status" id="workMsg" aria-live="polite">Loading…</p>
+    <p class="note">Keep this page open. A 20-second set takes about as long to read on a recent phone.</p>
+    <button type="button" class="btn" id="cancelBtn">Cancel</button>
+  </div>
+</section>
+
+<section id="review" hidden>
+  <div class="stage" id="stage"><canvas id="vcan" aria-label="Replay of your set with tracking"></canvas></div>
+  <div class="ctrl" id="ctrl">
+    <div class="row">
+      <button type="button" class="ib" id="prevRep" aria-label="Previous rep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M19 5l-9 7 9 7z"/></svg></button>
+      <button type="button" class="ib play" id="playBtn" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+      <button type="button" class="ib" id="nextRep" aria-label="Next rep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" step="1" aria-label="Position in the set">
+      <button type="button" class="rate" id="rateBtn" aria-label="Playback speed">1×</button>
+    </div>
+  </div>
+  <canvas id="panel" aria-label="Coach panel: rep scores, chart, numbers and checks"></canvas>
+  <div class="sum">
+    <div class="wrap">
+      <div class="card" id="sumCard"></div>
+      <div class="card">
+        <span class="eyebrow">Keep it</span>
+        <div class="row"><button type="button" class="btn cy" id="saveBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Save video</button></div>
+        <p class="note">Makes a video like the replay above, with the coach panel beside the lift, ready to share.</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Save it in Daily Vitals</span>
+        <p class="note">Copy the result, open Daily Vitals → Gym, and paste it into <b>Paste a live result</b> on this exercise.</p>
+        <textarea class="code" id="code" readonly aria-label="Result code"></textarea>
+        <div class="row" style="flex-wrap:wrap"><button type="button" class="btn small go" id="copyBtn">Copy result</button><a class="btn small" href="https://claude.ai/artifact/79HREb7uoFQKNjZaryAH33#gym" target="_blank" rel="noopener">Open Daily Vitals</a></div>
+        <p class="status" id="copyStatus" aria-live="polite"></p>
+      </div>
+      <button type="button" class="btn" id="againBtn">Review another set</button>
+    </div>
+  </div>
+</section>
+
+<div class="sheet" id="saveSheet" hidden role="dialog" aria-modal="true" aria-label="Saving the video">
+  <div class="card">
+    <span class="eyebrow" id="saveTitle">Making your video</span>
+    <canvas id="savePrev"></canvas>
+    <div class="bar"><i id="saveBar"></i></div>
+    <p class="status" id="saveMsg" aria-live="polite">Rendering at normal speed…</p>
+    <div class="row" id="saveDone" hidden><button type="button" class="btn go" id="shareBtn">Share</button><a class="btn" id="dlLink" download>Download</a></div>
+    <button type="button" class="btn small" id="saveClose">Close</button>
+  </div>
+</div>
+
+<div id="ghost" aria-hidden="true"></div>
+<script src="form-engine.js"></script>
+<script src="exercises.js"></script>
+<script src="review-engine.js"></script>
+<script src="review-draw.js"></script>
+<script type="module" src="review.js"></script>
+</body>
+</html>

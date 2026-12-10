@@ -156,6 +156,8 @@ details.how[open] summary{margin-bottom:6px}
 .last.s{background:var(--accent);color:var(--on-accent)}
 .paste{width:100%;min-height:50px;border-radius:14px;border:1.5px dashed var(--line);background:transparent;color:var(--ink);font:inherit;font-size:16px;padding:0 12px}
 .paste::placeholder{color:var(--ink-2)}
+.revlink{text-decoration:none;color:inherit;border-color:color-mix(in srgb,var(--go) 45%,var(--line))}
+.revlink b{font-size:20px;font-weight:900;font-stretch:115%}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -164,6 +166,7 @@ details.how[open] summary{margin-bottom:6px}
 <section id="setup" class="screen">
   <div class="wrap">
     <div class="brand"><h1>FORM CHECK <b>LIVE</b></h1><span class="eyebrow">for Daily Vitals</span></div>
+    <a class="card revlink" id="revLink" href="review.html"><span class="row" style="justify-content:space-between"><b>Set Review</b><span class="eyebrow">from a video</span></span><span class="note">Film a set (or pick a clip) and get every rep scored: bar path and speed, pull / hold / return times, checks with real numbers, and the one thing to fix. Saves a coach-style video too.</span></a>
     <div class="card" id="planIn">
       <label class="f" for="planPaste">Today’s workout</label>
       <input class="paste" id="planPaste" type="text" placeholder="Paste the workout link from Daily Vitals" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
