@@ -3,15 +3,15 @@
    The same drawing serves the screen (panel under the video) and the saved video (panel beside it). */
 (function (root) {
   'use strict';
-  var C = { lime: '#B6F03A', amber: '#FFB21F', magenta: '#FF4FA0', violet: '#A996FF', cyan: '#27D6F2', white: '#FFFFFF',
+  var C = { lime: '#3DD488', amber: '#F4BC12', magenta: '#FF5A60', violet: '#C9C9CF', cyan: '#7FA8FF', white: '#FFFFFF',
     ink2: 'rgba(255,255,255,0.64)', ink3: 'rgba(255,255,255,0.36)', line: 'rgba(255,255,255,0.14)', tab: 'rgba(255,255,255,0.12)', grey: 'rgba(255,255,255,0.28)' };
-  var FONT = '"Archivo","Helvetica Neue",Arial,sans-serif';
+  var FONT = '"Barlow","Helvetica Neue",Arial,sans-serif', FONTC = '"Barlow Condensed","Arial Narrow",Arial,sans-serif';
   var STATUS = { good: C.lime, minor: C.amber, fault: C.magenta, info: C.violet, na: C.grey, wait: C.grey };
   var HZ = 30;
   function isN(v) { return typeof v === 'number' && isFinite(v); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
-  function font(ctx, w, px, cond) { ctx.font = w + ' ' + px + 'px ' + FONT; try { ctx.fontStretch = cond ? 'condensed' : 'normal'; } catch (e) {} }
+  function font(ctx, w, px, cond) { ctx.font = Math.min(700, w) + ' ' + px + 'px ' + (cond ? FONTC : FONT); }
   function rr(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
   function fit(ctx, text, maxW, w, px, cond, minPx) { var p = px; font(ctx, w, p, cond); while (ctx.measureText(text).width > maxW && p > (minPx || 10)) { p -= 1; font(ctx, w, p, cond); } return p; }
 
@@ -162,7 +162,7 @@
     var tx = x + px * 0.7;
     if (icon) {
       var cx = tx + ic / 2; ctx.fillStyle = icon.col; ctx.beginPath(); ctx.arc(cx, y, ic / 2, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#06222A'; ctx.lineWidth = Math.max(2, ic * 0.12); ctx.lineCap = 'round'; ctx.beginPath();
+      ctx.strokeStyle = '#10131C'; ctx.lineWidth = Math.max(2, ic * 0.12); ctx.lineCap = 'round'; ctx.beginPath();
       var d = icon.up ? -1 : 1; ctx.moveTo(cx, y - d * ic * 0.28); ctx.lineTo(cx, y + d * ic * 0.28); ctx.moveTo(cx - ic * 0.2, y - d * ic * 0.08); ctx.lineTo(cx, y - d * ic * 0.3); ctx.lineTo(cx + ic * 0.2, y - d * ic * 0.08); ctx.stroke();
       tx += ic + px * 0.3;
     }
@@ -175,7 +175,7 @@
       var a = X(w[0]), b = X(w[1]), c = X(w[2]), r = Math.min(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) * 0.55;
       var a1 = Math.atan2(a[1] - b[1], a[0] - b[0]), a2 = Math.atan2(c[1] - b[1], c[0] - b[0]), d = a2 - a1;
       while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      ctx.fillStyle = 'rgba(182,240,58,0.28)'; ctx.strokeStyle = 'rgba(182,240,58,0.9)'; ctx.lineWidth = lw * 0.6;
+      ctx.fillStyle = 'rgba(61,212,136,0.28)'; ctx.strokeStyle = 'rgba(61,212,136,0.9)'; ctx.lineWidth = lw * 0.6;
       ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.arc(b[0], b[1], r, a1, a1 + d, d < 0); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.arc(b[0], b[1], r, a1, a1 + d, d < 0); ctx.stroke();
       var v = m.f(A.R, i);
@@ -229,7 +229,8 @@
     var st = frameState(A, t), W = 400, pad = 22, cw = W - pad * 2, hits = [];
     ctx.save(); ctx.translate(x0, y0); ctx.scale(k, k);
     var y = 0;
-    // title + score
+    // title + score (the page shows its own above the replay)
+    if (!opt.bare) {
     y += 50;
     var name = (opt.title || '').toUpperCase(), scoreTxt = st.score == null ? '–' : String(st.score);
     font(ctx, 900, 52, true); var sw = ctx.measureText(scoreTxt).width;
@@ -239,16 +240,19 @@
     font(ctx, 700, 15, false); ctx.fillStyle = C.cyan; ctx.fillText('/100', pad + cw - sw2, y + 4);
     y += 28; font(ctx, 500, 16, false); ctx.fillStyle = C.ink2;
     ctx.fillText(A.view + ' view' + (st.rep ? ', rep ' + st.rep.i + ' of ' + A.reps.length : A.reps.length ? '' : ', no reps found'), pad, y);
+    }
     // phase tabs
     y += 18; var ph = A.profile.phases, order = ['into', 'ext', 'out', 'other'], tw = (cw - 3 * 6) / 4;
     order.forEach(function (key, j) {
       var on = st.phase === key && st.rep, tx = pad + j * (tw + 6);
       rr(ctx, tx, y, tw, 30, 3); ctx.fillStyle = on ? C.cyan : C.tab; ctx.fill();
-      font(ctx, on ? 800 : 600, 15, false); ctx.fillStyle = on ? '#06222A' : 'rgba(255,255,255,0.85)'; ctx.textAlign = 'center';
+      font(ctx, on ? 800 : 600, 15, false); ctx.fillStyle = on ? '#10131C' : 'rgba(255,255,255,0.85)'; ctx.textAlign = 'center';
       ctx.fillText(ph[key], tx + tw / 2, y + 20); ctx.textAlign = 'left';
     });
     // rep cards
-    y += 40; var nR = A.reps.length, show = A.reps, first = 0;
+    y += 40;
+    if (!opt.bare) {
+    var nR = A.reps.length, show = A.reps, first = 0;
     if (nR > 6) { first = clamp((st.rep ? st.rep.i - 1 : 0) - 2, 0, nR - 6); show = A.reps.slice(first, first + 6); }
     var cardsN = Math.max(4, show.length), cwid = (cw - (cardsN - 1) * 6) / cardsN;
     for (var c = 0; c < cardsN; c++) {
@@ -267,10 +271,16 @@
         ctx.fillStyle = col; ctx.fillRect(cx + 6 + j * bw, y + 43, Math.max(2, bw - 2), 5);
       });
     }
+    y += 60; }
+    // the same blocks in two orders: on the phone, what changes while the clip plays comes first
+    var rep = st.rep;
+    var bChart = function () {
     // chart recorder
-    y += 82; sectionHead(ctx, pad, y, cw, A.posLabel, Math.max(0, st.t).toFixed(1) + ' of ' + Math.round(A.t0 + A.duration) + ' s');
+    y += 22; sectionHead(ctx, pad, y, cw, A.posLabel, Math.max(0, st.t).toFixed(1) + ' of ' + Math.round(A.t0 + A.duration) + ' s');
     y += 20; chart(ctx, A, st, pad, y, cw, 150);
     y += 168;
+    };
+    var bSpeed = function () {
     // speed now
     var spd = A.speed[st.i], vdir = A.profile.horiz ? A.vFwd[st.i] : A.vUp[st.i], moving = isN(spd) && spd > 0.05;
     font(ctx, 900, 84, true); ctx.fillStyle = '#fff'; var sTxt = isN(spd) ? spd.toFixed(2) : '–'; ctx.fillText(sTxt, pad, y + 62);
@@ -279,8 +289,11 @@
     if (moving) { ctx.fillStyle = C.cyan; ctx.beginPath(); if (vdir > 0) { ctx.moveTo(ax2, y + 34); ctx.lineTo(ax2 + 13, y + 12); ctx.lineTo(ax2 + 26, y + 34); } else { ctx.moveTo(ax2, y + 12); ctx.lineTo(ax2 + 13, y + 34); ctx.lineTo(ax2 + 26, y + 12); } ctx.fill(); }
     font(ctx, 500, 15, false); ctx.fillStyle = C.ink2; ctx.fillText(A.speedLabel || 'bar speed now', ax2 + 36, y + 26);
     font(ctx, 700, 16, false); ctx.fillStyle = C.cyan; ctx.fillText(moving ? (vdir > 0 ? A.profile.words[0] : A.profile.words[1]) : 'still', ax2 + 36, y + 49);
+    y += 102;
+    };
+    var bNums = function () {
     // rep numbers
-    y += 102; var pw = phaseWords(A), rep = st.rep;
+    var pw = phaseWords(A);
     sectionHead(ctx, pad, y, cw, 'Rep ' + (rep ? rep.i : '–') + ' numbers');
     y += 30;
     var concEnd = rep ? rep.concSeg[1] : 0, eccEnd = rep ? rep.eccSeg[1] : 0;
@@ -300,8 +313,11 @@
         font(ctx, 800, 28, true); ctx.fillStyle = '#fff'; ctx.fillText(cells[idx][1], cx2, cy + 30);
       });
     });
+    y += 164;
+    };
+    var bLive = function () {
     // live
-    y += 164; sectionHead(ctx, pad, y, cw, 'Live', 'now'); y += 30;
+    sectionHead(ctx, pad, y, cw, 'Live', 'now'); y += 30;
     var num = 0;
     A.live.forEach(function (m) {
       var v = m.f(A.R, st.i), col = markerCol(m, v);
@@ -311,8 +327,11 @@
       font(ctx, 800, 28, true); ctx.fillStyle = col; ctx.textAlign = 'right'; ctx.fillText(fmt(v, m.unit, m.signed), pad + cw, y + 2); ctx.textAlign = 'left';
       y += 30;
     });
+    y += 14;
+    };
+    var bChecks = function () {
     // checks
-    y += 14; sectionHead(ctx, pad, y, cw, 'Rep ' + (rep ? rep.i : '–') + ' checks', 'scored'); y += 30;
+    sectionHead(ctx, pad, y, cw, 'Rep ' + (rep ? rep.i : '–') + ' checks', 'scored'); y += 30;
     st.checks.forEach(function (kk) {
       if (kk.c.status === 'na' && kk.known) { kk = { c: kk.c, known: true, status: 'na' }; }
       var col = STATUS[kk.status] || C.grey;
@@ -325,6 +344,8 @@
       y += 24;
     });
     if (!st.checks.length) { font(ctx, 500, 15, false); ctx.fillStyle = C.ink2; ctx.fillText(A.reps.length ? 'Waiting for the first rep' : 'No reps were found in this clip', pad, y); y += 24; }
+    };
+    if (opt.bare) { y += 20; bSpeed(); y -= 4; bLive(); y -= 4; bChart(); y += 24; bChecks(); y += 14; bNums(); } else { bChart(); bSpeed(); bNums(); bLive(); bChecks(); }
     // cue
     y += 8;
     if (st.cue && st.cue.text) {
@@ -362,7 +383,7 @@
     if (st.rep) {
       var r0 = st.rep.a, r1 = Math.min(st.i, st.rep.b), base = Y(Math.max(gLo, Math.min(0, gHi)));
       if (unitDeg) base = Y(gLo);
-      var grd = ctx.createLinearGradient(0, y, 0, y + posH); grd.addColorStop(0, 'rgba(39,214,242,0.45)'); grd.addColorStop(1, 'rgba(39,214,242,0.05)');
+      var grd = ctx.createLinearGradient(0, y, 0, y + posH); grd.addColorStop(0, 'rgba(127,168,255,0.45)'); grd.addColorStop(1, 'rgba(127,168,255,0.05)');
       ctx.fillStyle = grd; ctx.beginPath(); ctx.moveTo(X(r0), base);
       for (var q = r0; q <= r1; q++) if (isN(pos[q])) ctx.lineTo(X(q), Y(pos[q]));
       ctx.lineTo(X(r1), base); ctx.closePath(); ctx.fill();
@@ -378,20 +399,20 @@
     for (var q5 = 0; q5 < n - 1; q5++) {
       if (!isN(spd[q5])) continue;
       var hgt = spH * Math.min(1, spd[q5] / sMax), past = q5 <= st.i;
-      ctx.fillStyle = inConc[q5] ? (past ? C.magenta : 'rgba(255,79,160,0.35)') : (past ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.2)');
+      ctx.fillStyle = inConc[q5] ? (past ? C.cyan : 'rgba(127,168,255,0.4)') : (past ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.2)');
       ctx.fillRect(X(q5), spY + spH - hgt, Math.max(1, X(q5 + 1) - X(q5) + 0.6), hgt);
     }
     // cursor
     var cx = X(st.i); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, spY + spH); ctx.stroke();
-    if (isN(pos[st.i])) { ctx.fillStyle = C.cyan; ctx.strokeStyle = '#05222A'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, Y(pos[st.i]), 6, 0, 7); ctx.fill(); ctx.stroke(); }
+    if (isN(pos[st.i])) { ctx.fillStyle = C.cyan; ctx.strokeStyle = '#10131C'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, Y(pos[st.i]), 6, 0, 7); ctx.fill(); ctx.stroke(); }
   }
 
   /* ---------- the saved video: video left, panel right, like a coach's breakdown ---------- */
   function composite(ctx, A, video, W, H, t, opt) {
     var panelW = 400 * (W / 1080), vidW = W - panelW;
-    blurredBackdrop(ctx, video, 0, 0, W, H, 'rgba(14,12,34,0.55)');
+    blurredBackdrop(ctx, video, 0, 0, W, H, 'rgba(20,20,22,0.55)');
     drawVideo(ctx, A, video, { x: 0, y: 0, w: vidW, h: H }, t, { fit: 'auto', k: W / 1080 });
-    ctx.fillStyle = 'rgba(40,36,82,0.62)'; ctx.fillRect(vidW, 0, panelW, H);
+    ctx.fillStyle = 'rgba(32,32,36,0.84)'; ctx.fillRect(vidW, 0, panelW, H);
     ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(vidW, 0, 2, H);
     drawPanel(ctx, A, vidW, Math.round(10 * W / 1080), W / 1080, t, opt);
   }
@@ -458,7 +479,7 @@
       var Xg = function (j) { return gx + gw * j / Math.max(1, ser.length - 1); }, Yg = function (vv) { return gy + gh - gh * clamp(vv / 180, 0, 1); };
       font(ctx, 500, 20, false); ctx.fillStyle = C.ink3; ctx.textAlign = 'right'; ['180°', '90°', '0°'].forEach(function (lab, j) { ctx.fillText(lab, 1030, gy + 8 + j * gh / 2); }); ctx.textAlign = 'left';
       var upto = Math.min(ser.length - 1, st.i - a0), grd = ctx.createLinearGradient(0, gy, 0, gy + gh);
-      grd.addColorStop(0, 'rgba(182,240,58,0.35)'); grd.addColorStop(1, 'rgba(182,240,58,0.02)');
+      grd.addColorStop(0, 'rgba(61,212,136,0.35)'); grd.addColorStop(1, 'rgba(61,212,136,0.02)');
       ctx.beginPath(); var started = false, lastX = gx;
       for (var j2 = 0; j2 <= upto; j2++) { if (!isN(ser[j2])) continue; if (!started) { ctx.moveTo(Xg(j2), gy + gh); started = true; } ctx.lineTo(Xg(j2), Yg(ser[j2])); lastX = Xg(j2); }
       if (started) { ctx.lineTo(lastX, gy + gh); ctx.closePath(); ctx.fillStyle = grd; ctx.fill(); }
@@ -549,9 +570,9 @@
     ctx.restore();
   }
 
-  function panelHeight(A) {
+  function panelHeight(A, opt) {
     var c = document.createElement('canvas'); c.width = 10; c.height = 10;
-    var r = drawPanel(c.getContext('2d'), A, 0, 0, 1, A.t0 + A.duration * 0.5, { title: 'x' });
+    var r = drawPanel(c.getContext('2d'), A, 0, 0, 1, A.t0 + A.duration * 0.5, opt || { title: 'x' });
     var maxChecks = Math.max.apply(null, A.reps.map(function (q) { return q.checks.length; }).concat([1]));
     return r.h + Math.max(0, maxChecks - (r.st.checks.length || 1)) * 24 + 40;
   }

@@ -19,7 +19,8 @@ export async function getLandmarker(kind, onMsg) {
   const files = await mod.FilesetResolver.forVisionTasks(MP_BASE + '/wasm');
   const opts = delegate => ({
     baseOptions: { modelAssetPath: MODELS[kind], delegate },
-    runningMode: 'VIDEO', numPoses: 2,
+    runningMode: 'VIDEO', numPoses: 1,   // with more than one, the library turns off its own smoothing and the joints jitter
+   
     minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.5,
     outputSegmentationMasks: false
   });
@@ -68,6 +69,7 @@ function chooser(w, h) {
 
 /* Tracks a clip that is already loaded in `video`. onFrame(t, p) is called for a live preview,
    onProgress(fraction, info) for the progress bar. Resolves with the pose track. */
+let tsBase = 0;   // the tracker's clock has to keep moving forward from one clip to the next
 export async function extract(video, { kind = 'heavy', onMsg, onFrame, onProgress, signal } = {}) {
   const { lm, delegate } = await getLandmarker(kind, onMsg);
   const w = video.videoWidth, h = video.videoHeight, dur = video.duration;
@@ -80,7 +82,7 @@ export async function extract(video, { kind = 'heavy', onMsg, onFrame, onProgres
   // Starts by holding the clip still for each frame (nothing can be skipped) while it times the model;
   // a fast phone then lets the clip play at the speed it can keep up with, and drops back to holding
   // the moment a frame would be missed.
-  let lastTs = -1, lastPres = -1, dropped = 0, presented = 0, infAvg = 0, n = 0, mode = 'hold', rate = 1;
+  const base = tsBase; let lastTs = base - 1, lastPres = -1, dropped = 0, presented = 0, infAvg = 0, n = 0, mode = 'hold', rate = 1;
   video.playbackRate = 1;
   onMsg && onMsg('Tracking your body, frame by frame…');
   return new Promise((resolve, reject) => {
@@ -99,7 +101,7 @@ export async function extract(video, { kind = 'heavy', onMsg, onFrame, onProgres
         if (mode === 'hold') video.pause();
         if (lastPres >= 0) { const gap = md.presentedFrames - lastPres; if (gap > 1) { dropped += gap - 1; if (mode === 'flow') { mode = 'hold'; rate = 1; video.playbackRate = 1; video.pause(); } } presented += Math.max(1, gap); } else presented = 1;
         lastPres = md.presentedFrames;
-        const ts = Math.max(lastTs + 1, Math.round(t * 1000)); lastTs = ts;
+        const ts = Math.max(lastTs + 1, base + Math.round(t * 1000)); lastTs = ts; tsBase = ts + 2000;
         const t0 = performance.now();
         const res = lm.detectForVideo(video, ts);
         const inf = performance.now() - t0; n++;

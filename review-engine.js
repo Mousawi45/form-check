@@ -96,19 +96,54 @@
         V[l][i] = p0[b + 3] + (p1[b + 3] - p0[b + 3]) * w;
       }
     }
-    var gap = Math.round(0.4 * HZ), Xs = [], Ys = [], Vs = [];
+    // A joint that jumps further than the limb can reach is a tracking slip, even when the model is sure of it.
+    // The camera can only make a limb look shorter, so each limb's usual longest length is its limit.
+    unswap(X, Y, V, n);
+    var lost = gateLimbs(X, Y, V, n, raw.h);
+    var gap = Math.round(0.6 * HZ), Xs = [], Ys = [], Vs = [];
     for (l = 0; l < 33; l++) {
       var xa = new Float64Array(n), ya = new Float64Array(n);
       // arm points often get a low visibility score from behind or across the body even when they are tracked well,
       // so they are kept down to a lower score and left to the outlier filter
       var vmin = l >= 13 && l <= 22 ? 0.12 : 0.4;
-      for (j = 0; j < n; j++) { var ok = V[l][j] >= vmin; xa[j] = ok ? X[l][j] : NaN; ya[j] = ok ? Y[l][j] : NaN; }
-      Xs.push(sg(fill(hampel(xa, 4, 3.5), gap), 3));
+      for (j = 0; j < n; j++) { var ok = V[l][j] >= vmin; xa[j] = ok && !lost[l][j] ? X[l][j] : NaN; ya[j] = ok && lost[l][j] !== 1 ? Y[l][j] : NaN; }
+      Xs.push(sg(fill(hampel(xa, 4, 3.5), l >= 15 && l <= 22 ? gap * 2 : gap), 3));
       Ys.push(sg(fill(hampel(ya, 4, 3.5), gap), 3));
       var vv = new Float64Array(n); for (j = 0; j < n; j++) { var s = 0, c = 0; for (var q = j - 2; q <= j + 2; q++) if (q >= 0 && q < n) { s += V[l][q]; c++; } vv[j] = s / c; }
       Vs.push(vv);
     }
     return { n: n, t0: t0, X: Xs, Y: Ys, V: Vs, coverage: have / n, w: raw.w, h: raw.h };
+  }
+
+  /* From the front or behind the model sometimes trades left and right for a few frames. Each pair goes back to the
+     sides it holds for most of the set; from the side the two overlap, so nothing is touched. */
+  function unswap(X, Y, V, n) {
+    [[[11, 12]], [[13, 14]], [[15, 16], [17, 18], [19, 20], [21, 22]], [[23, 24]], [[25, 26]], [[27, 28], [29, 30], [31, 32]]].forEach(function (grp) {
+      var a = X[grp[0][0]], b = X[grp[0][1]], d = new Float64Array(n), i;
+      for (i = 0; i < n; i++) d[i] = a[i] - b[i];
+      var m = med(d), tr = med(Array.prototype.map.call(d, function (v) { return Math.abs(v); }));
+      var trunk = Math.abs(med(Y[23]) - med(Y[11])); if (!(tr > 0.3 * trunk) || Math.abs(m) < 0.5 * tr) return;
+      for (i = 0; i < n; i++) if (isN(d[i]) && d[i] * m < 0) grp.forEach(function (g) { [X, Y, V].forEach(function (Z) { var t = Z[g[0]][i]; Z[g[0]][i] = Z[g[1]][i]; Z[g[1]][i] = t; }); });
+    });
+  }
+
+  function gateLimbs(X, Y, V, n, h) {
+    var lost = []; for (var l = 0; l < 33; l++) lost.push(new Uint8Array(n));
+    [[11, 13, [13]], [13, 15, [15, 17, 19, 21]], [12, 14, [14]], [14, 16, [16, 18, 20, 22]], [23, 25, [25]], [25, 27, [27, 29, 31]], [24, 26, [26]], [26, 28, [28, 30, 32]]].forEach(function (g) {
+      var a = g[0], b = g[1], L = new Float64Array(n), i;
+      for (i = 0; i < n; i++) L[i] = isN(X[a][i]) && isN(X[b][i]) ? Math.hypot(X[a][i] - X[b][i], Y[a][i] - Y[b][i]) : NaN;
+      var lim = pct(L, 0.8) * 1.3;
+      for (i = 0; i < n; i++) if (lost[a][i] || L[i] > lim) g[2].forEach(function (q) { lost[q][i] = 1; });
+    });
+    // hands also can't leave and come back within a third of a second
+    [[15, [15, 17, 19, 21]], [16, [16, 18, 20, 22]]].forEach(function (g) {
+      var y = rollMed(Y[g[0]], 9), x = rollMed(X[g[0]], 9);
+      var span = Math.hypot(pct(y, 0.95) - pct(y, 0.05), pct(x, 0.95) - pct(x, 0.05)), far = Math.max(h * 0.04, span * 0.26);
+      // 1 = lost, 2 = only sideways is lost (the height still agrees, and height is what sets bar travel and speed)
+      for (var i = 0; i < n; i++) { var dy = Math.abs(Y[g[0]][i] - y[i]); if (Math.hypot(dy, X[g[0]][i] - x[i]) > far) g[1].forEach(function (q) { lost[q][i] = lost[q][i] === 1 || !(dy < far * 0.45) ? 1 : 2; }); }
+    });
+    // the frames on either side of a slip are already on their way to the wrong place
+    return lost.map(function (a) { var b = Uint8Array.from(a); for (var i = 0; i < n; i++) if (a[i]) for (var q = Math.max(0, i - 3); q <= Math.min(n - 1, i + 3); q++) if (b[q] !== 1) b[q] = a[i]; return b; });
   }
 
   /* ---------- geometry ---------- */
@@ -145,7 +180,7 @@
       nearSet[0].forEach(function (l) { scL += T.V[l][i]; }); nearSet[1].forEach(function (l) { scR += T.V[l][i]; });
       var no = G.P(0, i), ms = G.mid(ls, rs); if (no && ms) face.push(Math.sign(no[0] - ms[0]));
     }
-    var r = med(ratio), view = r < 0.42 ? 'side' : r > 0.68 ? 'front' : 'oblique';
+    var r = med(ratio), view = r < 0.4 ? 'side' : r > 0.56 ? 'front' : 'oblique';
     if (view === 'front' && (med(sgn) > 0 || med(nose) < 0.5)) view = 'rear';
     var s = scR > scL ? 1 : 0, facing = med(face) >= 0 ? 1 : -1;
     return { view: view, ratio: r, side: s, facing: facing };
@@ -368,7 +403,7 @@
   function pathReps(y, prof, fe) {
     var n = y.length, lo = pct(y, 0.05), hi = pct(y, 0.95), span = hi - lo;
     if (!(span > 0)) return [];
-    var unitDeg = prof.pos.unit === '°', prom = Math.max(unitDeg ? 22 : 8, span * 0.35);
+    var unitDeg = prof.pos.unit === '°', prom = Math.max(unitDeg ? 22 : 8, span * 0.26);
     var yy = Array.prototype.map.call(y, function (v) { return isN(v) ? (prof.ext === 'max' ? v : -v) : NaN; });
     var ev = FE._peaks(yy, prom, Math.round(HZ * 0.6));
     return ev.map(function (e, r) {
@@ -388,6 +423,7 @@
     var T = prepare(raw);
     if (!T) return { error: 'short', message: 'The clip is too short. Film the whole set.' };
     var G = Geo(T), n = T.n, V = viewOf(G, T), s = V.side;
+    if (opt.view === 'side' || opt.view === 'rear' || opt.view === 'front') V.view = opt.view;   // you told it where the phone was
     var heightCm = opt.heightCm > 0 ? opt.heightCm : 175;
     var cal = calibrate(G, T, V, heightCm);
     var cmPx = cal.ok ? cal.cmPerPx : NaN;
@@ -411,12 +447,14 @@
     });
     var R = { G: G, T: T, n: n, view: V.view, side: s, facing: V.facing, cmPerPx: cmPx, rule: rule };
     R.cm = function (px) { return isN(px) && isN(cmPx) ? px * cmPx : NaN; };
-    R.near = function (arr, i) { return G.P(arr[s], i) || G.P(arr[1 - s], i); };
+    // the far limb stands in only when the near one is hidden for most of the set; swapping frame by frame makes joints jump
+    var seen = {}; R.near = function (arr, i) { var key = arr[0]; if (seen[key] === undefined) { var c = 0; for (var q = 0; q < n; q++) if (isN(T.X[arr[s]][q])) c++; seen[key] = c > n * 0.4; } return seen[key] ? G.P(arr[s], i) : G.P(arr[1 - s], i) || G.P(arr[s], i); };
     R.leftOnScreen = (function () { var a = medOf(T.X[11], 0, n - 1), b = medOf(T.X[12], 0, n - 1); return a <= b ? 0 : 1; })();
     R.fwd = function (dx) { return dx * V.facing; };
     var frontish = V.view === 'front' || V.view === 'rear';
 
     // load point
+    var handSeen = (function () { var c = 0; for (var q = 0; q < n; q++) if (G.hand(s, q)) c++; return c / n; })();
     var loadPt = function (i) {
       switch (prof.load) {
         case 'shoulders': return frontish ? G.mid(G.P(11, i), G.P(12, i)) : R.near(SH, i);
@@ -428,7 +466,7 @@
           if (frontish) return G.mid(G.hand(0, i), G.hand(1, i));
           var a = G.hand(s, i), b = G.hand(1 - s, i), va = T.V[WR[s]][i], vb = T.V[WR[1 - s]][i];
           if (a && b && vb > 0.5 && va > 0.5) return [(a[0] * va + b[0] * vb) / (va + vb), (a[1] * va + b[1] * vb) / (va + vb)];
-          return a || b;
+          return handSeen > 0.4 ? a : a || b;   // a hidden far hand never fills in for one bad frame of the near one
       }
     };
     R.loadX = sg(fill(hampel(series(n, function (i) { var p = loadPt(i); return p ? p[0] : NaN; }), 4, 3), 8), 3);
@@ -615,7 +653,7 @@
     vals = vals.filter(isN); if (!vals.length) return '–';
     var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
     var a = fmtN(lo, unit), b = fmtN(hi, unit);
-    if (a === b) return a;
+    if (a === b || fmtN(lo, '') === fmtN(hi, '')) return b;
     return fmtN(lo, '').replace(/ $/, '') + '–' + b;
   }
   function repList(list) {
@@ -630,7 +668,7 @@
     var lo = c.good[0], hi = c.good[1];
     if (!isFinite(lo)) return 'under ' + fmtN(hi, unit);
     if (!isFinite(hi)) return 'at least ' + fmtN(lo, unit);
-    return fmtN(lo, '') + '–' + fmtN(hi, unit);
+    return fmtN(lo, '').trim().replace('-', '−') + (lo < 0 ? ' to ' : '–') + fmtN(hi, unit).replace('-', '−');
   }
   function overlap(a, b) {   // the two groups' values look the same once rounded: comparing them would read as nonsense
     var va = a.map(function (x) { return x.c.v; }).filter(isN), vb = b.map(function (x) { return x.c.v; }).filter(isN);
@@ -645,12 +683,12 @@
     var checkDef = function (id) { var c = null; (prof.checks ? prof.checks('side').concat(prof.checks('front')) : []).forEach(function (d) { if (d.id === id && !c) c = d; }); return c; };
     // what went well
     var ecc = byId.ecc || [], eccGood = ecc.filter(function (x) { return x.c.status === 'good'; });
-    if (ecc.length && eccGood.length >= Math.ceil(ecc.length * 0.75)) {
-      notes.push({ kind: 'good', title: 'Strong, controlled ' + eccW, text: 'Most reps took ' + rangeTxt(eccGood.map(function (x) { return x.c.v; }), 's') + ' on the ' + eccW + ' versus ' +
+    if (ecc.length && eccGood.length >= Math.ceil(ecc.length * 0.75) && med(eccGood.map(function (x) { return x.c.v; })) >= 1.5) {   // only worth praising when it is clearly slow
+      notes.push({ kind: 'good', title: 'Slow, controlled ' + eccW, text: 'Most reps took ' + rangeTxt(eccGood.map(function (x) { return x.c.v; }), 's') + ' on the ' + eccW + ' versus ' +
         rangeTxt(reps.map(function (r) { return r.tConc; }), 's') + ' on the ' + concW + '. That slow ' + eccW + ' keeps the muscle under tension.' });
     } else {
       var allGood = order.filter(function (id) { return byId[id].length === reps.length && byId[id].every(function (x) { return x.c.status === 'good'; }) && byId[id][0].c.pts >= 10; });
-      if (allGood.length) { var g = byId[allGood[0]]; notes.push({ kind: 'good', title: g[0].c.label + ', every rep', text: rangeTxt(g.map(function (x) { return x.c.v; }), g[0].c.unit) + ' across the set' + (checkDef(allGood[0]) ? ' (target ' + targetTxt(checkDef(allGood[0]), g[0].c.unit) + ').' : '.') }); }
+      if (allGood.length) { var g = byId[allGood[0]]; notes.push({ kind: 'good', title: g[0].c.label + ', every rep', text: allGood[0] === 'chest' && g.some(function (x) { return x.c.v < 0; }) ? 'Level with it or lower at the bottom of each rep, counting within 1 cm as level.' : rangeTxt(g.map(function (x) { return x.c.v; }), g[0].c.unit) + ' across the set' + (checkDef(allGood[0]) ? ' (target ' + targetTxt(checkDef(allGood[0]), g[0].c.unit) + ').' : '.') }); }
     }
     // what to fix: the costliest checks, with the reps they hit and the reps that got it right
     order.map(function (id) { return { id: id, list: byId[id], lost: byId[id].reduce(function (a, x) { return a + (x.c.lost || 0); }, 0) }; })
@@ -683,7 +721,9 @@
     var v = it.v;
     if (!isN(v)) { it.status = 'na'; it.lost = 0; return; }
     if (c.info) { it.status = 'info'; it.lost = 0; return; }
-    var inR = function (r) { return v >= r[0] && v <= r[1]; };
+    // a value inside the camera's own error is not a fault
+    var tol = c.unit === 's' ? 0.15 : c.unit === 'cm' ? 1 : c.unit === '°' ? 3 : 0;
+    var inR = function (r) { return v >= r[0] - tol && v <= r[1] + tol; };
     if (inR(c.good)) { it.status = 'good'; it.lost = 0; return; }
     if (inR(c.ok)) {
       var edge = v < c.good[0] ? c.good[0] : c.good[1], far = v < c.good[0] ? c.ok[0] : c.ok[1];

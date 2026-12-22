@@ -83,6 +83,8 @@ select{width:100%;min-height:54px;border-radius:14px;border:1.5px solid var(--li
 .live-dock{position:absolute;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;gap:10px;align-items:center;background:linear-gradient(to top,rgba(0,0,0,.75),transparent)}
 .fps{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums;min-width:52px}
 
+.est{align-self:flex-start;display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.6);border-radius:12px;padding:8px 12px;font-size:13.5px;line-height:1.25}
+.est b{font-size:44px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;color:var(--go)}.est.m b{color:var(--part)}.est.b b{color:var(--flag)}
 /* summary */
 .big{font-weight:900;font-stretch:125%;font-size:64px;line-height:.85;font-variant-numeric:tabular-nums}
 .big small{font-size:20px;color:var(--ink-2);font-stretch:100%;margin-left:6px}
@@ -160,22 +162,24 @@ details.how[open] summary{margin-bottom:6px}
 .revlink b{font-size:20px;font-weight:900;font-stretch:115%}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="set-review.css">
 </head>
 <body>
 
 <section id="setup" class="screen">
   <div class="wrap">
-    <div class="brand"><h1>FORM CHECK <b>LIVE</b></h1><span class="eyebrow">for Daily Vitals</span></div>
+    <div class="brand"><h1>FORM CHECK <b>LIVE</b></h1><span class="eyebrow">for <span data-app>Daily Vitals</span></span></div>
     <a class="card revlink" id="revLink" href="review.html"><span class="row" style="justify-content:space-between"><b>Set Review</b><span class="eyebrow">from a video</span></span><span class="note">Film a set (or pick a clip) and get every rep scored: bar path and speed, pull / hold / return times, checks with real numbers, and the one thing to fix. Saves a coach-style video too.</span></a>
     <div class="card" id="planIn">
       <label class="f" for="planPaste">Today’s workout</label>
-      <input class="paste" id="planPaste" type="text" placeholder="Paste the workout link from Daily Vitals" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
-      <p class="note" id="planPasteMsg" aria-live="polite">In Daily Vitals → Gym, tap <b>Go live with today’s workout</b>. If it doesn’t open, tap <b>Copy link</b> and paste it here.</p>
+      <input class="paste" id="planPaste" type="text" placeholder="Paste the workout link from your tracker" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+      <p class="note" id="planPasteMsg" aria-live="polite">In your tracker’s Gym tab, tap <b>Go live with today’s workout</b>. If it doesn’t open, tap <b>Copy link</b> and paste it here.</p>
     </div>
     <div class="card" id="planCard" hidden>
       <div class="row" style="justify-content:space-between;align-items:baseline"><span class="eyebrow" id="planTitle">Today</span><span class="note" id="planNote"></span></div>
       <div class="plan" id="planList"></div>
-      <p class="note">From Daily Vitals. Tap an exercise to train it; each result lands on that exercise when you paste it back.</p>
+      <p class="note">From <span data-app>Daily Vitals</span>. Tap an exercise to train it; each result lands on that exercise when you paste it back.</p>
     </div>
     <div class="card">
       <span class="f">Exercise</span>
@@ -191,6 +195,8 @@ details.how[open] summary{margin-bottom:6px}
         <div class="opt-row"><span class="f" style="font-size:13px;font-weight:700;color:var(--ink-2)">Camera</span><div class="seg" role="group" aria-label="Camera"><button type="button" data-cam="environment" aria-pressed="true">Back</button><button type="button" data-cam="user" aria-pressed="false">Front</button></div></div>
         <div class="opt-row"><span style="font-size:13px;font-weight:700;color:var(--ink-2)">Sound</span><div class="seg" role="group" aria-label="Sound"><button type="button" data-snd="voice" aria-pressed="true">Voice</button><button type="button" data-snd="beep" aria-pressed="false">Beeps</button><button type="button" data-snd="off" aria-pressed="false">Off</button></div></div>
       </div>
+      <div class="opt-row"><span style="font-size:13px;font-weight:700;color:var(--ink-2)">After each set</span><div class="seg" role="group" aria-label="After each set"><button type="button" data-rev="on" aria-pressed="true">Score every rep</button><button type="button" data-rev="off" aria-pressed="false">Just count</button></div></div>
+      <p class="note">Scoring records the set on this phone and reads it back frame by frame when you stop, with a replay and what to fix. The first time downloads about 45 MB.</p>
       <p class="note">Voice says each rep number, plus “partial”, “stretch partial” or “check form” when a rep misses something. Prop the phone up, tap Start, and you get 5 seconds to get into position.</p>
     </div>
     <p class="status" id="setupStatus" aria-live="polite"></p>
@@ -215,6 +221,7 @@ details.how[open] summary{margin-bottom:6px}
     </div>
     <div class="gauge" id="gauge"><b id="gVal">–</b><span id="gLbl"></span></div>
     <div class="last" id="last" hidden></div>
+    <div class="est" id="estBox" hidden></div>
   </div>
   <div class="banner" id="banner" hidden></div>
   <div class="count" id="count" hidden><div><b id="countN">5</b><span>Get into position</span></div></div>
@@ -224,10 +231,11 @@ details.how[open] summary{margin-bottom:6px}
 <section id="summary" class="screen" hidden>
   <div class="wrap">
     <div class="brand"><h1>SET <b>DONE</b></h1><span class="eyebrow" id="sumEx"></span></div>
+    <div class="card" id="revCard" hidden><span class="eyebrow">Set review</span><div id="revScore"></div><button type="button" class="btn small go" id="revBtn">Score every rep</button><p class="note" id="revNote"></p></div>
     <div class="card" id="sumCard"></div>
     <div class="card">
-      <span class="eyebrow">Save it in Daily Vitals</span>
-      <ol class="steps"><li>Tap <b>Copy result</b>.</li><li>Open Daily Vitals → Gym.</li><li>Paste into <b>Paste a live result</b>. It lands on <b id="pasteWhere">this exercise</b>, fills your reps and saves the check with the set.</li></ol>
+      <span class="eyebrow">Save it in <span data-app>Daily Vitals</span></span>
+      <ol class="steps"><li>Tap <b>Copy result</b>.</li><li>Open <span data-app>Daily Vitals</span> → Gym.</li><li>Paste into <b>Paste a live result</b>. It lands on <b id="pasteWhere">this exercise</b>, fills your reps and saves the check with the set.</li></ol>
       <textarea class="code" id="code" readonly aria-label="Result code"></textarea>
       <div class="row"><button type="button" class="btn small go" id="copyBtn">Copy result</button><a class="btn small" id="dvLink" href="https://claude.ai/artifact/79HREb7uoFQKNjZaryAH33#gym" target="_blank" rel="noopener" style="text-decoration:none">Open Daily Vitals</a></div>
       <p class="status" id="copyStatus" aria-live="polite"></p>
@@ -240,6 +248,9 @@ details.how[open] summary{margin-bottom:6px}
 <script src="pose-runtime.js" defer></script>
 <script src="form-engine.js" defer></script>
 <script src="exercises.js" defer></script>
+<script src="review-engine.js" defer></script>
+<script src="review-draw.js" defer></script>
+<script src="set-review.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

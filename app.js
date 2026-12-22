@@ -3,13 +3,14 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS = 'form-check-live.v1';
-let prefs = { ex:'hack', cam:'environment', snd:'voice' };
+let prefs = { ex:'hack', cam:'environment', snd:'voice', rev:'on', h:0 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem(LS, JSON.stringify(prefs)); } catch (e) {} };
 const EX = {}; (window.EXERCISES || []).forEach(x => { EX[x.id] = x; });
 
 /* ---------- plan from Daily Vitals ---------- */
 const DV_URL = 'https://claude.ai/artifact/79HREb7uoFQKNjZaryAH33#gym', EVIDENCE_DOC = 'https://claude.ai/artifact/H5w4Hkk4P93VMvSpE3J2xz';
+const CREW_URL = 'https://claude.ai/artifact/FNEcJeitSfiwLzDi9G4Pwr';
 let plan = null, cur = null;   // plan: { d, wk, n, it:[{ k, s, x, sets, lo, hi, done }], got }; cur: the plan item being trained
 const int = (v, lo, hi) => { v = Math.round(Number(v)); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null; };
 function parsePlan(str){
@@ -18,7 +19,7 @@ function parsePlan(str){
     if (!o || o.v !== 1 || !Array.isArray(o.it)) return null;
     const it = o.it.slice(0, 16).filter(i => i && typeof i.k === 'string' && /^[a-z0-9_]{2,12}$/.test(i.k) && EX[i.x]).map(i => ({ k:i.k, s:String(i.s || '').slice(0, 4), x:i.x, sets:int(i.sets, 1, 10) || 3, lo:int(i.lo, 1, 50), hi:int(i.hi, 1, 60), done:int(i.done, 0, 20) || 0 }));
     if (!it.length) return null;
-    return { d:/^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : '', wk:String(o.wk || '').slice(0, 4), n:String(o.n || 'Today').slice(0, 40), cur:typeof o.cur === 'string' ? o.cur : '', it, got:Date.now() };
+    return { d:/^\d{4}-\d\d-\d\d$/.test(o.d) ? o.d : '', wk:String(o.wk || '').slice(0, 4), n:String(o.n || 'Today').slice(0, 40), app:o.app === 'crew' ? 'crew' : '', hcm:int(o.hcm, 0, 230) || 0, cur:typeof o.cur === 'string' ? o.cur : '', it, got:Date.now() };
   } catch (e) { return null; }
 }
 const item = k => plan && plan.it.find(i => i.k === k);
@@ -34,7 +35,9 @@ function loadPlan(text){
   } else if (saved) { plan = saved; cur = item(prefs.cur) ? prefs.cur : null; }
   else prefs.plan = null;
   if (plan) { prefs.plan = plan; if (cur) prefs.ex = item(cur).x; }
-  prefs.cur = cur; savePrefs();
+  if (inc && plan.hcm >= 120) prefs.h = plan.hcm;
+  if (inc && plan.app) prefs.app = plan.app; else if (inc) prefs.app = '';
+  prefs.cur = cur; savePrefs(); nameApp();
   return !!inc;
 }
 /* Opened from the home-screen icon: paste the link copied in Daily Vitals. */
@@ -42,8 +45,14 @@ const PASTE_HINT = $('planPasteMsg').innerHTML;
 $('planPaste').addEventListener('input', e => {
   const v = e.target.value.trim(); if (!v) { $('planPasteMsg').innerHTML = PASTE_HINT; return; }
   if (loadPlan(v)) { e.target.value = ''; $('planPasteMsg').innerHTML = PASTE_HINT; showEx(); renderPlan(); }
-  else $('planPasteMsg').textContent = 'That isn’t a workout link. In Daily Vitals tap Go live, then Copy link.';
+  else $('planPasteMsg').textContent = 'That isn’t a workout link. In the Gym tab tap Go live, then Copy link.';
 });
+/* Results go back to whichever tracker the workout came from. */
+function nameApp(){
+  const n = prefs.app === 'crew' ? 'Plate Crew' : 'Daily Vitals';
+  document.querySelectorAll('[data-app]').forEach(e => { e.textContent = n; });
+  $('dvLink').href = prefs.app === 'crew' ? CREW_URL : DV_URL; $('dvLink').textContent = 'Open ' + n;
+}
 function renderPlan(){
   $('planCard').hidden = !plan; $('planIn').hidden = !!plan; if (!plan) return;
   $('planTitle').textContent = plan.n;
@@ -100,7 +109,9 @@ function showEx(){
 }
 document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => { prefs.cam = b.dataset.cam; savePrefs(); syncSeg(); }));
 document.querySelectorAll('[data-snd]').forEach(b => b.addEventListener('click', () => { prefs.snd = b.dataset.snd; savePrefs(); syncSeg(); }));
+document.querySelectorAll('[data-rev]').forEach(b => b.addEventListener('click', () => { prefs.rev = b.dataset.rev; savePrefs(); syncSeg(); }));
 function syncSeg(){
+  document.querySelectorAll('[data-rev]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rev === prefs.rev)));
   document.querySelectorAll('[data-cam]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cam === prefs.cam)));
   document.querySelectorAll('[data-snd]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.snd === prefs.snd)));
 }
@@ -157,6 +168,41 @@ function pick(d, N, prev, map){
   return { k, box:bb };
 }
 
+/* ---------- recording the set, so it can be scored right after ---------- */
+let rec = null, recChunks = [], clip = null, clipP = null;
+const REC_MIME = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
+const canReview = () => !!(window.SetReview && window.MediaRecorder && SetReview.can() && SetReview.supports(prefs.ex));
+function recStartClip(){
+  rec = null; clip = null; clipP = null; recChunks = [];
+  if (prefs.rev !== 'on' || !canReview()) return;
+  try {
+    const m = REC_MIME.find(x => MediaRecorder.isTypeSupported(x)), r = rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond:5e6 }, m ? { mimeType:m } : {})), chunks = recChunks;
+    r.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    clipP = new Promise(res => { r.onstop = () => res(new Blob(chunks, { type:(r.mimeType || m || 'video/webm').split(';')[0] })); });
+    r.start(1000);
+  } catch (e) { rec = null; clipP = null; }
+}
+
+/* ---------- live score ----------
+   The live tracker has 17 joints and fewer frames than the review, so this is an estimate. It was close to the
+   review filmed from the side and not from behind, so from behind the score waits for the review. */
+const J33 = { 0:0, 11:5, 12:6, 13:7, 14:8, 15:9, 16:10, 17:9, 18:10, 19:9, 20:10, 21:9, 22:10, 23:11, 24:12, 25:13, 26:14, 27:15, 28:16, 29:15, 30:16, 31:15, 32:16 };
+let est = [], estAt = 0, vidW = 0, vidH = 0;
+function estimate(tNow){
+  if (!window.ReviewEngine || !lastRes || tNow - estAt < 0.9) return;
+  const due = lastRes.reps.slice(0, announced).filter(r => est[r.i - 1] === undefined && tNow - r.t > 2);
+  if (!due.length) return;
+  estAt = tNow;
+  const from = Math.max(0, tNow - 10), fr = track.filter(f => f.t >= from).map(f => { let p = null; if (f.k) { p = new Float32Array(132); for (const l in J33) { const q = f.k[J33[l]]; p[l * 4] = q[0]; p[l * 4 + 1] = q[1]; p[l * 4 + 3] = q[2]; } } return { t:f.t - from, p }; });
+  let A; try { A = ReviewEngine.analyze({ w:vidW, h:vidH, duration:tNow - from, frames:fr }, prefs.ex, { heightCm:prefs.h || 175 }); } catch (e) { A = null; }
+  due.forEach(r => {
+    const m = A && !A.error && A.view === 'side' && A.reps.find(z => Math.abs(A.t0 + from + (z.c1 + z.e0) / 2 / 30 - r.t) < 1.2 && z.eccSeg[1] < A.n - 14);
+    if (m) est[r.i - 1] = { s:m.score }; else if (tNow - r.t > 6) est[r.i - 1] = null;
+  });
+  const L = est.slice().reverse().find(x => x);
+  if (L) { const i = est.lastIndexOf(L), box = $('estBox'); box.hidden = false; box.className = 'est ' + (L.s >= 85 ? 'g' : L.s >= 70 ? 'm' : 'b'); box.innerHTML = '<b>' + L.s + '</b><span>rep ' + (i + 1) + '<br>live estimate</span>'; }
+}
+
 /* ---------- live ---------- */
 let stream = null, running = false, track = [], prevBox = null, miss = 0, t0 = 0, recStart = 0, recording = false, announced = 0, lastSeen = 0, frames = 0, fpsT = 0, lastRes = null, wake = null;
 const cv = document.createElement('canvas'), cx = cv.getContext('2d');
@@ -189,7 +235,7 @@ async function start(){
   cnt.hidden = true;
   if (!running) return;
   if (prefs.snd === 'voice') say('Go'); else if (prefs.snd === 'beep') tone(990, 0.2);
-  recStart = performance.now(); recording = true;
+  recStart = performance.now(); est = []; estAt = 0; $('estBox').hidden = true; recStartClip(); recording = true;
 }
 function schedule(){ const v = $('vid'); if (!running) return; if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => tick()); else requestAnimationFrame(() => tick()); }
 async function tick(){
@@ -208,7 +254,8 @@ async function tick(){
   draw(p ? p.k : null, vw, vh);
   if (recording) {
     track.push({ t:(now - recStart) / 1000, k:p ? p.k : null });
-    if (track.length >= 10) live(now);
+    vidW = vw; vidH = vh;
+    if (track.length >= 10) { live(now); estimate((now - recStart) / 1000); }
   }
   $('banner').hidden = !(now - lastSeen > 1500);
   if (!$('banner').hidden) $('banner').textContent = 'Step into frame: whole body visible, ' + (FormEngine.ruleFor(prefs.ex).view === 'front' ? 'facing the phone' : 'side-on to the phone');
@@ -241,7 +288,7 @@ function live(now){
   while (announced < res.n) {
     const rep = res.reps[announced], tNow = (now - recStart) / 1000, since = tNow - rep.t;
     const back = Math.abs(rep.ext - rep.otherBefore) > 0 ? Math.abs(y - rep.otherBefore) / Math.abs(rep.ext - rep.otherBefore) : 0;
-    if (since < 0.35 || (back > 0.25 && since < 2)) break;
+    if (since < 0.35 || (back > 0.25 && since < 2) || (rep.partial && since < 2.5)) break;   // a partial is only called once the return had time to finish
     announced++;
     cue(rep);
     $('hudReps').innerHTML = announced + '<small>rep' + (announced === 1 ? '' : 's') + (res.per ? ' this side' : '') + '</small>';
@@ -251,12 +298,38 @@ function live(now){
     L.textContent = 'Rep ' + rep.i + (rule.rel ? '' : ' · ' + fmtVal(rule, rep.ext)) + ' · ' + (kind === 'p' ? 'partial' : kind === 's' ? 'stretch partial' : 'full') + (why ? ': ' + why.toLowerCase() : '');
   }
 }
-function stopStream(){ running = false; recording = false; try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; try { wake && wake.release(); } catch (e) {} wake = null; try { speechSynthesis.cancel(); } catch (e) {} }
+function stopStream(){ running = false; recording = false; try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) {} try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; try { wake && wake.release(); } catch (e) {} wake = null; try { speechSynthesis.cancel(); } catch (e) {} }
 function stop(){
   stopStream();
   const res = track.length >= 8 ? FormEngine.analyze(track, prefs.ex) : { error:'short', message:'The set was too short to read. Record the whole set.' };
   showSummary(res);
+  if (clipP && !res.error && res.n) clipP.then(b => { if (b.size > 20000) { clip = b; revCard(); review(); } });
 }
+
+/* ---------- the scored review of the set you just did ---------- */
+let revFor = 0;
+function revCard(){
+  const c = $('revCard'); c.hidden = !clip; if (!clip) return;
+  $('revBtn').textContent = SetReview.has(revFor) ? 'Open the replay' : 'Score every rep';
+}
+function scoredBefore(){ const a = (prefs.scores || {})[prefs.ex]; return a && a.length ? a[a.length - 1] : null; }
+function review(){
+  if (!clip) return;
+  if (SetReview.has(revFor)) { SetReview.reopen(); return; }
+  const id = revFor = Date.now(), ex = prefs.ex, it = item(cur) && item(cur).x === ex ? item(cur) : null, prev = scoredBefore(); let first = true;
+  SetReview.open({ id, file:clip, ex, title:EX[ex].n, set:it ? it.done : 0, height:prefs.h || null, prev,
+    onHeight:v => { prefs.h = v; savePrefs(); },
+    onResult:o => {
+      if (id !== revFor || $('summary').hidden) return;
+      const d = new Date(), ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const all = prefs.scores = prefs.scores || {}, list = all[ex] = all[ex] || []; if (!first) list.pop(); first = false; list.push({ sc:o.sc, d:ymd }); all[ex] = list.slice(-20); savePrefs();
+      const code = Object.assign({ d:ymd, t:Date.now(), src:'review' }, o); if (it) code.k = it.k;
+      $('code').value = 'VFC1.' + b64url(JSON.stringify(code)); $('copyBtn').disabled = false; $('copyStatus').textContent = '';
+      $('revScore').innerHTML = '<div class="big">' + o.sc + '<small>/100</small></div><div class="chips">' + o.rs.map((s, i) => '<span class="chip ' + (s >= 85 ? '' : s >= 70 ? 's' : 'p') + '"><b>' + s + '</b><small>rep ' + (i + 1) + '</small></span>').join('') + '</div>' + (o.nt || []).filter(n => n.k !== 'good').slice(0, 1).map(n => '<p class="tip"><b>' + esc(n.t) + '.</b> ' + esc(n.x) + '</p>').join('');
+      $('revNote').textContent = 'The result below now carries this score.'; revCard();
+    }, onCancel:() => { revCard(); }, onBasic:() => { revCard(); } });
+}
+$('revBtn').addEventListener('click', review);
 
 /* ---------- summary ---------- */
 function chart(r){
@@ -285,6 +358,7 @@ function codeFor(r){
 function showSummary(res){
   $('live').hidden = true; $('summary').hidden = false; $('setup').hidden = true; window.scrollTo(0, 0);
   const x = EX[prefs.ex], it = item(cur) && item(cur).x === prefs.ex ? item(cur) : null; $('sumEx').textContent = (it ? it.s + ' · ' : '') + x.n;
+  $('revCard').hidden = true; $('revScore').innerHTML = ''; $('revNote').textContent = 'Score, replay and bar path from the set you just did. The video stays on this phone.';
   const card = $('sumCard');
   if (res.error) { card.innerHTML = '<p class="tip">' + esc(res.message || 'Couldn’t read the set.') + '</p>'; $('code').value = ''; $('copyBtn').disabled = true; nextLabel(); return; }
   $('copyBtn').disabled = !res.n;
@@ -315,13 +389,13 @@ function showSummary(res){
 function nextLabel(){ const it = item(cur), nx = nextUndone(); $('nextBtn').textContent = it && it.done >= it.sets && nx ? 'Next exercise' : 'Next set'; }
 $('copyBtn').addEventListener('click', () => {
   const t = $('code').value; if (!t) return;
-  const done = ok => { $('copyStatus').textContent = ok ? 'Copied. Paste it in Daily Vitals → Gym.' : 'Select the code above and copy it.'; };
+  const done = ok => { $('copyStatus').textContent = ok ? 'Copied. Paste it in ' + (prefs.app === 'crew' ? 'Plate Crew' : 'Daily Vitals') + ' → Gym.' : 'Select the code above and copy it.'; };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => done(true), () => { $('code').select(); done(false); });
   else { $('code').select(); done(false); }
 });
 $('startBtn').addEventListener('click', start);
 $('stopBtn').addEventListener('click', stop);
-function toSetup(){ $('summary').hidden = true; $('setup').hidden = false; showEx(); renderPlan(); window.scrollTo(0, 0); }
+function toSetup(){ clip = null; revFor = 0; $('summary').hidden = true; $('setup').hidden = false; showEx(); renderPlan(); window.scrollTo(0, 0); }
 $('nextBtn').addEventListener('click', () => {
   const it = item(cur), nx = nextUndone();
   if (it && it.done >= it.sets && nx) { choose(nx.x, nx.k); toSetup(); return; }   // new exercise: see the camera tip first
@@ -333,7 +407,7 @@ document.addEventListener('visibilitychange', async () => { if (document.visibil
 function boot(){
   if (!window.FormEngine || !window.EXERCISES) { setTimeout(boot, 50); return; }
   if (!EX[prefs.ex]) prefs.ex = 'hack';
-  loadPlan(); showEx(); renderPlan(); syncSeg();
+  loadPlan(); nameApp(); showEx(); renderPlan(); syncSeg();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('setupStatus').textContent = 'This browser can’t open the camera here. Open the page in Safari or Chrome.'; $('setupStatus').classList.add('err'); }
   if (window.tf) loadModel(() => {}).catch(() => {});   // start downloading early
 }
