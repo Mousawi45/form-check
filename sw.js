@@ -1,14 +1,18 @@
 /* Keeps the page, the model library and the 8 MB pose model on the phone, so the gym's signal doesn't matter. */
-const CACHE = 'form-check-live-v6';
-const CORE = ['./', 'index.html', 'pose-runtime.js', 'form-engine.js', 'exercises.js', 'app.js', 'pose-model.json', 'manifest.webmanifest',
-  'review.html', 'review.js', 'review-engine.js', 'review-draw.js', 'pose-extract.js', 'set-review.js', 'set-review.css',
+const CACHE = 'form-check-live-v7';
+const CORE = ['./', 'index.html', 'pose-runtime.js', 'form-engine.js?v=7', 'exercises.js', 'app.js?v=7', 'pose-model.json', 'manifest.webmanifest',
+  'live-worker.js?v=7', 'form-engine.js', 'review-engine.js', 'review-draw.js', 'review.html', 'review.js', 'review-engine.js?v=7', 'review-draw.js?v=7', 'pose-extract.js', 'set-review.js?v=7', 'set-review.css?v=7',
   'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js'];
 /* Set Review's pose library and model are cached the first time they are used (the model is about 30 MB). */
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(new Request(u, { mode: u.startsWith('http') ? 'cors' : 'same-origin' })).catch(() => {})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  // carry the big pose model over to the new version, so an update never downloads it again
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(async k => {
+    try { const o = await caches.open(k), n = await caches.open(CACHE); for (const q of await o.keys()) if (/mediapipe/.test(q.url) && !(await n.match(q))) await n.put(q, await o.match(q)); } catch (x) {}
+    return caches.delete(k);
+  }))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);

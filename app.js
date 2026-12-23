@@ -203,6 +203,93 @@ function estimate(tNow){
   if (L) { const i = est.lastIndexOf(L), box = $('estBox'); box.hidden = false; box.className = 'est ' + (L.s >= 85 ? 'g' : L.s >= 70 ? 'm' : 'b'); box.innerHTML = '<b>' + L.s + '</b><span>rep ' + (i + 1) + '<br>live estimate</span>'; }
 }
 
+/* ---------- live coach ----------
+   The set review's own tracker (33 points) follows the lifter, and a worker scores the set as it happens.
+   If the phone can't run it fast enough, the quick tracker takes over: it counts reps, and the score comes after the set. */
+let lm = null, lmStop = null, lmTs = 0, lmMs = 0, lmN = 0, work = null, C = null, saidFix = '', spk = 0;
+const COCO33 = [0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+const canCoach = () => !!(window.SetReview && window.Worker && SetReview.can() && SetReview.supports(prefs.ex));
+async function loadCoach(st){
+  const skip = document.createElement('button'); skip.type = 'button'; skip.className = 'skip'; skip.textContent = 'Use the quick tracker instead';
+  const ctl = lmStop = new AbortController(), t = setTimeout(() => st.after(skip), 4000); let quit;
+  const left = new Promise((_, no) => { quit = no; }); skip.onclick = () => { ctl.abort(); quit(new Error('skipped')); };
+  try { return await Promise.race([SetReview.tracker(ctl.signal, m => { if (!ctl.signal.aborted) st.textContent = m; }), left]); }
+  catch (e) { return null; }
+  finally { clearTimeout(t); skip.remove(); }
+}
+function coachOn(on){ $('live').classList.toggle('coach-on', on); $('coach').hidden = $('phases').hidden = !on; $('gauge').hidden = on; if (!on) $('lScore').hidden = true; }
+function startCoach(vw, vh){
+  C = null; saidFix = '';
+  work = new Worker('live-worker.js?v=7'); work.onmessage = e => { if (running) onCoach(e.data); };
+  work.postMessage({ set:{ ex:prefs.ex, w:vw, h:vh, h_cm:prefs.h || 175 } });
+}
+const tone3 = s => s >= 85 ? 'g' : s >= 70 ? 'm' : 'b';
+function put(el, html){ if (el._h !== html) { el._h = html; el.innerHTML = html; } }
+function onCoach(m){
+  if (m.error) { console.warn('live coach', m.error); return; }
+  if (!m.live) return;
+  C = m;
+  put($('phases'), m.phases.map(p => '<span' + (p[0] === m.phase ? ' class="on"' : '') + '>' + esc(p[1]) + '</span>').join(''));
+  put($('cCue'), esc(m.cue));
+  const sp = m.speed != null && m.speed < 1.6 ? m.speed : null; if (sp != null) spk = sp;
+  put($('cSp'), (sp == null ? '–' : sp.toFixed(2)) + '<small> m/s</small>'); put($('cDir'), sp > 0.05 ? esc(m.dir) : 'bar speed');
+  put($('cLive'), m.live.filter(l => l.n).slice(0, 4).map(l => '<div class="' + l.st + '"><i>' + (l.n || '') + '</i><dt>' + esc(l.label) + '</dt><dd>' + esc(l.text) + '</dd></div>').join(''));
+  if (m.view) put($('hudEx').querySelector('small'), m.view === 'rear' ? 'From behind' : m.view === 'front' ? 'From the front' : m.view === 'side' ? 'From the side' : 'At an angle');
+  const R = m.reps, n = R.length, done = R.filter(x => x.score != null), L = done[done.length - 1];
+  put($('hudReps'), n + '<small>rep' + (n === 1 ? '' : 's') + '</small>'); announced = n;
+  $('lScore').hidden = !L; if (L) { $('lScore').className = 'lscore s-' + tone3(L.score); put($('lScore'), L.score + '<small>rep ' + L.i + '</small>'); }
+  put($('cReps'), R.slice(-7).map(x => '<span class="' + (x.score == null ? 'w' : tone3(x.score)) + '" aria-label="Rep ' + x.i + '">' + (x.score == null ? '…' : x.score) + '</span>').join(''));
+  $('cFix').hidden = !L; if (L) { $('cFix').className = 'c-fix' + (L.fix ? '' : ' ok'); put($('cFix'), 'Rep ' + L.i + ': ' + (L.fix ? esc(L.fix) : 'all checks good')); }
+  m.fresh.forEach(f => {
+    const x = R[f.i - 1];
+    if (f.kind === 'count') {
+      try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+      if (prefs.snd === 'voice') say(String(f.i)); else if (prefs.snd === 'beep') tone(880, 0.13);
+    } else if (x.score < 85 || x.partial) {
+      if (prefs.snd === 'voice') { if (x.fix && x.fix !== saidFix) say(x.fix); saidFix = x.fix; } else if (prefs.snd === 'beep') { tone(330, 0.16); tone(330, 0.16, 0.22); }
+    } else saidFix = '';
+  });
+}
+function look(v, now){
+  const ts = lmTs = Math.max(lmTs + 1, SetReview.clock() + Math.round(now - t0));
+  const a = performance.now(), res = lm.detectForVideo(v, ts), ms = performance.now() - a, L = res.landmarks && res.landmarks[0];
+  if (++lmN > 3) lmMs = lmMs ? lmMs * 0.8 + ms * 0.2 : ms;
+  let p = null;
+  if (L) { p = new Float32Array(132); for (let i = 0; i < 33; i++) { const q = L[i]; p[i * 4] = q.x * v.videoWidth; p[i * 4 + 1] = q.y * v.videoHeight; p[i * 4 + 2] = q.z * v.videoWidth; p[i * 4 + 3] = q.visibility == null ? 1 : q.visibility; } }
+  if (res.close) try { res.close(); } catch (e) {}
+  return p;
+}
+const TONE = { g:'#7FE0C3', m:'#F4D27A', b:'#FF9A8F', i:'#A9C0FF' };
+function drawCoach(p, vw, vh){
+  const c = $('ov'), r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  if (!p) return;
+  const s = Math.min(c.width / vw, c.height / vh), ox = (c.width - vw * s) / 2, oy = (c.height - vh * s) / 2, flip = prefs.cam === 'user';
+  const X = (x, y) => [flip ? c.width - ox - x * s : ox + x * s, oy + y * s], P = l => p[l * 4 + 3] < 0.35 ? null : X(p[l * 4], p[l * 4 + 1]);
+  const u = dpr, line = (l, col, w) => { const q = l.map(P); if (q.some(z => !z)) return; g.strokeStyle = col; g.lineWidth = w * u; g.beginPath(); q.forEach((z, i) => i ? g.lineTo(z[0], z[1]) : g.moveTo(z[0], z[1])); g.stroke(); };
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  if (C) {
+    if (C.sy != null) { const a = P(11), b = P(12); if (a && b) { const y = oy + C.sy * s, m = (a[0] + b[0]) / 2, h = Math.max(110 * u, Math.abs(a[0] - b[0]) * 1.1); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2 * u; g.setLineDash([1, 8 * u]); g.beginPath(); g.moveTo(m - h, y); g.lineTo(m + h, y); g.stroke(); g.setLineDash([]); } }
+    C.path.forEach((q, i) => { const z = X(q[0], q[1]); g.fillStyle = 'rgba(255,255,255,' + (0.25 + 0.6 * i / C.path.length).toFixed(2) + ')'; g.beginPath(); g.arc(z[0], z[1], 2.6 * u, 0, 7); g.fill(); });
+  }
+  line([23, 25, 27], 'rgba(127,224,195,.55)', 3); line([24, 26, 28], 'rgba(127,224,195,.55)', 3);
+  line([11, 12, 24, 23, 11], '#7FE0C3', 4); line([11, 13, 15], '#7FE0C3', 4.5); line([12, 14, 16], '#7FE0C3', 4.5);
+  g.fillStyle = '#fff'; [11, 12, 13, 14, 15, 16, 23, 24, 25, 26].forEach(l => { const z = P(l); if (!z) return; g.beginPath(); g.arc(z[0], z[1], 4.5 * u, 0, 7); g.fill(); });
+  if (!C) return;
+  const a = P(11), b = P(12), d = P(23), e = P(24); if (!a || !b || !d || !e) return;
+  const mid = [(a[0] + b[0] + d[0] + e[0]) / 4, (a[1] + b[1] + d[1] + e[1]) / 4], used = [];
+  C.live.forEach(m => {
+    if (!m.j) return; const q = P(m.j[0]), w = P(m.j[1]); if (!q || !w) return;
+    const z = [(q[0] + w[0]) / 2, (q[1] + w[1]) / 2]; let dx = z[0] - mid[0], dy = z[1] - mid[1]; const n = Math.hypot(dx, dy) || 1, o = 34 * u;
+    let bx = z[0] + (n < 12 * u ? 0 : dx / n * o), by = z[1] + (n < 12 * u ? -o : dy / n * o);
+    while (used.some(k => Math.hypot(k[0] - bx, k[1] - by) < 25 * u)) by -= 26 * u;
+    bx = Math.max(16 * u, Math.min(c.width - 16 * u, bx)); used.push([bx, by]);
+    g.strokeStyle = g.fillStyle = TONE[m.st]; g.lineWidth = 2.5 * u; g.beginPath(); g.moveTo(z[0], z[1]); g.lineTo(bx, by); g.stroke();
+    g.beginPath(); g.arc(bx, by, 12 * u, 0, 7); g.fill(); g.fillStyle = '#10272A'; g.font = '500 ' + 15 * u + 'px Outfit, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m.n, bx, by + u);
+  });
+}
+
 /* ---------- live ---------- */
 let stream = null, running = false, track = [], prevBox = null, miss = 0, t0 = 0, recStart = 0, recording = false, announced = 0, lastSeen = 0, frames = 0, fpsT = 0, lastRes = null, wake = null;
 const cv = document.createElement('canvas'), cx = cv.getContext('2d');
@@ -211,7 +298,8 @@ async function start(){
   const st = $('setupStatus'); st.classList.remove('err');
   $('startBtn').disabled = true;
   try {
-    await loadModel(m => { st.textContent = m; });
+    lm = canCoach() ? await loadCoach(st) : null; lmTs = 0; lmMs = 0; lmN = 0; C = null;
+    if (!lm) await loadModel(m => { st.textContent = m; });
     st.textContent = 'Opening the camera…';
     stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:prefs.cam, width:{ ideal:1280 }, height:{ ideal:720 } }, audio:false });
   } catch (e) {
@@ -228,12 +316,19 @@ async function start(){
   $('hudReps').innerHTML = '0<small>reps</small>'; $('last').hidden = true; $('gVal').textContent = '–'; $('gLbl').textContent = rule.rel ? '' : rule.what;
   track = []; prevBox = null; miss = 0; announced = 0; lastRes = null; recording = false; frames = 0; fpsT = performance.now(); t0 = performance.now(); lastSeen = 0;
   try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
+  coachOn(!!lm); if (lm) { put($('phases'), ''); put($('cCue'), 'Get into position'); put($('cSp'), '–'); put($('cDir'), 'bar speed'); put($('cLive'), ''); put($('cReps'), ''); $('cFix').hidden = $('lScore').hidden = true; $('hudReps')._h = ''; $('hudEx').querySelector('small').textContent = ''; }
   running = true; tick();
   // countdown, then record
   const cnt = $('count'); cnt.hidden = false;
   for (let n = 5; n > 0 && running; n--) { $('countN').textContent = n; if (prefs.snd !== 'off') tone(n === 1 ? 660 : 520, 0.08); await new Promise(r => setTimeout(r, 1000)); }
+  if (running && lm && lmN < 5) await new Promise(r => { const w = setInterval(() => { if (!running || lmN >= 5) { clearInterval(w); r(); } }, 100); });
+  if (running && lm && lmMs > 170) {   // too slow on this phone to follow a rep
+    lm = null; C = null; coachOn(false); $('last').className = 'last s'; $('last').textContent = 'Quick tracker: your score comes after the set'; $('last').hidden = false;
+    try { await loadModel(() => {}); } catch (e) { stopStream(); $('live').hidden = true; $('setup').hidden = false; $('startBtn').disabled = false; st.textContent = e.message; st.classList.add('err'); return; }
+  }
   cnt.hidden = true;
   if (!running) return;
+  if (lm) { startCoach(v.videoWidth, v.videoHeight); put($('cCue'), 'Start your set'); }
   if (prefs.snd === 'voice') say('Go'); else if (prefs.snd === 'beep') tone(990, 0.2);
   recStart = performance.now(); est = []; estAt = 0; $('estBox').hidden = true; recStartClip(); recording = true;
 }
@@ -243,6 +338,18 @@ async function tick(){
   const v = $('vid');
   if (v.readyState < 2 || !v.videoWidth) { schedule(); return; }
   const vw = v.videoWidth, vh = v.videoHeight;
+  if (lm) {
+    const now = performance.now(); let q;
+    try { q = look(v, now); } catch (e) { console.warn('tracker', e); lm = null; C = null; SetReview.drop(); coachOn(false); try { await loadModel(() => {}); } catch (x) {} schedule(); return; }
+    if (q) lastSeen = now;
+    drawCoach(q, vw, vh);
+    if (recording && work) {
+      const t = (now - recStart) / 1000;
+      if (t >= 0) { track.push({ t, k:q ? COCO33.map(l => [q[l * 4], q[l * 4 + 1], q[l * 4 + 3]]) : null }); work.postMessage({ t, p:q }); }
+    }
+    after(now); return;
+  }
+  if (!rt) { schedule(); return; }
   if (cv.width !== SZ) { cv.width = SZ; cv.height = SZ; }
   const sc = SZ / Math.max(vw, vh), map = { sc, dx:(SZ - vw * sc) / 2, dy:(SZ - vh * sc) / 2 };
   cx.fillStyle = '#727272'; cx.fillRect(0, 0, SZ, SZ); cx.drawImage(v, map.dx, map.dy, vw * sc, vh * sc);
@@ -257,8 +364,11 @@ async function tick(){
     vidW = vw; vidH = vh;
     if (track.length >= 10) { live(now); estimate((now - recStart) / 1000); }
   }
+  after(now);
+}
+function after(now){
   $('banner').hidden = !(now - lastSeen > 1500);
-  if (!$('banner').hidden) $('banner').textContent = 'Step into frame: whole body visible, ' + (FormEngine.ruleFor(prefs.ex).view === 'front' ? 'facing the phone' : 'side-on to the phone');
+  if (!$('banner').hidden) $('banner').textContent = 'Step into frame: whole body visible';
   frames++; if (now - fpsT > 1000) { $('fps').textContent = (frames * 1000 / (now - fpsT)).toFixed(0) + ' fps'; frames = 0; fpsT = now; }
   schedule();
 }
@@ -275,6 +385,10 @@ function draw(k, vw, vh){
   for (let i = 5; i < 17; i++) { const q = k[i]; if (q[2] < 0.35) continue; g.beginPath(); g.arc(ox + q[0] * s, oy + q[1] * s, 5 * dpr, 0, 7); g.fill(); }
 }
 function fmtVal(rule, v){ if (!isFinite(v)) return '–'; if (rule.rel) return ''; const x = Math.round(v); return (rule.what === 'thigh angle' && x > 0 ? '+' : '') + x + (rule.unit === '°' ? '°' : ''); }
+function sideOn(){   // shoulders narrow next to the trunk = filmed from the side
+  const r = []; for (let i = Math.max(0, track.length - 40); i < track.length; i++) { const k = track[i].k; if (k && k[5][2] > 0.35 && k[6][2] > 0.35 && k[11][2] > 0.35) r.push(Math.abs(k[5][0] - k[6][0]) / (Math.hypot(k[5][0] - k[11][0], k[5][1] - k[11][1]) || 1)); }
+  r.sort((a, b) => a - b); return !r.length || r[r.length >> 1] < 0.45;
+}
 function live(now){
   const rule = FormEngine.ruleFor(prefs.ex), res = FormEngine.analyze(track, prefs.ex);
   if (res.error) return;
@@ -290,20 +404,26 @@ function live(now){
     const back = Math.abs(rep.ext - rep.otherBefore) > 0 ? Math.abs(y - rep.otherBefore) / Math.abs(rep.ext - rep.otherBefore) : 0;
     if (since < 0.35 || (back > 0.25 && since < 2) || (rep.partial && since < 2.5)) break;   // a partial is only called once the return had time to finish
     announced++;
-    cue(rep);
+    const sure = rule.view === 'front' || sideOn();
+    cue(sure ? rep : { i:rep.i, flags:[] });
     $('hudReps').innerHTML = announced + '<small>rep' + (announced === 1 ? '' : 's') + (res.per ? ' this side' : '') + '</small>';
     const L = $('last'), kind = repKind(rep);
-    L.className = 'last ' + kind; L.hidden = false;
+    L.className = 'last ' + (sure ? kind : 's'); L.hidden = false;
+    if (!sure) { L.textContent = 'Rep ' + rep.i + ' · scored after the set'; continue; }
     const why = rep.fails.concat(rep.spFails || [], rep.flags, rep.cues || []).map(c => res.labels[c]).filter(Boolean)[0];
     L.textContent = 'Rep ' + rep.i + (rule.rel ? '' : ' · ' + fmtVal(rule, rep.ext)) + ' · ' + (kind === 'p' ? 'partial' : kind === 's' ? 'stretch partial' : 'full') + (why ? ': ' + why.toLowerCase() : '');
   }
 }
-function stopStream(){ running = false; recording = false; try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) {} try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; try { wake && wake.release(); } catch (e) {} wake = null; try { speechSynthesis.cancel(); } catch (e) {} }
+function stopStream(){ running = false; recording = false; if (work) { work.terminate(); work = null; } if (lm) SetReview.clock(lmTs + 2000); try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) {} try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {} stream = null; try { wake && wake.release(); } catch (e) {} wake = null; try { speechSynthesis.cancel(); } catch (e) {} }
 function stop(){
-  stopStream();
+  const seen = lm && C ? C.reps : null; stopStream();
   const res = track.length >= 8 ? FormEngine.analyze(track, prefs.ex) : { error:'short', message:'The set was too short to read. Record the whole set.' };
+  // the summary keeps the live coach's verdict on each rep, so the two never disagree
+  if (seen && !res.error && seen.length === res.n) {
+    res.reps.forEach((r, i) => { if (r.partial && seen[i].score != null && !seen[i].partial) { r.partial = false; r.fails = []; res.nPartial--; res.nGood++; } });
+  }
   showSummary(res);
-  if (clipP && !res.error && res.n) clipP.then(b => { if (b.size > 20000) { clip = b; revCard(); review(); } });
+  if (clipP && (seen && seen.length || !res.error && res.n)) clipP.then(b => { if (b.size > 20000) { clip = b; revCard(); review(); } });
 }
 
 /* ---------- the scored review of the set you just did ---------- */

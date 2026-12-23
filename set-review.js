@@ -192,7 +192,8 @@ async function extract(video,lm,{onFrame,onProgress,signal}={}){
     document.addEventListener('keydown',e=>{ if(!el.hidden&&e.key==='Escape') close(); });
   }
   function page(n){ ['work','fail','rev'].forEach(k=>$('.sr-'+k).hidden=k!==n); const home=n==='work'?$('.stage2'):$('.sr-v'); if(video.parentNode!==home) home.prepend(video); video.className=n==='work'?'':'sr-src'; if(n!=='rev') $('#sr-sc').textContent=''; }
-  function say(h,m,f){ if(!el) return; const t=$('.sr-work h3'); if(t.textContent!==h) t.textContent=h; $('#sr-msg').textContent=m; $('.sr-work .sr-bar i').style.width=Math.round((f||0)*100)+'%'; }
+  let sayTo=null;   // the live screen shows the download on its own page
+  function say(h,m,f){ if(sayTo){ sayTo(m,f); return; } if(!el) return; const t=$('.sr-work h3'); if(t.textContent!==h) t.textContent=h; $('#sr-msg').textContent=m; $('.sr-work .sr-bar i').style.width=Math.round((f||0)*100)+'%'; }
   function fail(msg,basic){ page('fail'); $('.sr-e').textContent=msg; $('[data-a=basic]').hidden=basic===false; }
   function show(){ back=document.activeElement; el.hidden=false; behind(true); $('.sr-x').focus(); }
   const behind=on=>Array.from(document.body.children).forEach(e=>{ if(e!==el&&!/^(SCRIPT|STYLE)$/.test(e.tagName)) e.inert=on; });
@@ -342,7 +343,7 @@ async function extract(video,lm,{onFrame,onProgress,signal}={}){
   }
   async function keepVideo(b){ const msg=$('.sr-save p'); try{ if(HOST.save) await HOST.save(out.name,out.blob); else { const d=await window.claude.use('downloads'); if(!d) throw 0; await d.save({filename:out.name,data:out.blob}); } msg.textContent='Saved. Look in your downloads.'; b.textContent='Save again'; }catch(e){ msg.textContent=e&&(e.code==='declined'||e.code==='cancelled')?'Not saved.':'It couldn’t be saved from here. Try opening the app in your browser.'; } }
 
-  return {can,supports,open,has:id=>!!(A&&job&&job.o.id===id),reopen(){ if(A){ page('rev'); show(); layout(); paint(video.currentTime,true); } },close,_a:()=>A,_job:()=>job};
+  return {can,supports,open,tracker:async(signal,on)=>{ sayTo=on; try{ return await getModel(signal); }finally{ sayTo=null; } },drop:()=>{ lm=null; lmP=null; },clock:v=>v===undefined?tsBase:(tsBase=Math.max(tsBase,v)),has:id=>!!(A&&job&&job.o.id===id),reopen(){ if(A){ page('rev'); show(); layout(); paint(video.currentTime,true); } },close,_a:()=>A,_job:()=>job};
 })();
 window.SetReview=SetReview;
 

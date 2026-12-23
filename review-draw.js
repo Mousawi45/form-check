@@ -578,5 +578,5 @@
   }
 
   root.ReviewDraw = { drawVideo: drawVideo, drawPanel: drawPanel, composite: composite, hud: hud, drawSummary: drawSummary, summaryCard: summaryCard, summaryHeight: summaryHeight,
-    frameState: frameState, panelHeight: panelHeight, COL: C, fmt: fmt };
+    frameState: frameState, panelHeight: panelHeight, markerCol: markerCol, COL: C, fmt: fmt };
 })(window);
