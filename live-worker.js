@@ -1,7 +1,7 @@
 /* Live scoring for Form Check Live. The page sends each tracked frame here; this keeps reading the last
    seconds of the set with the same engine as the set review and sends back what the screen shows. */
 self.window = self;
-importScripts('form-engine.js?v=7', 'review-engine.js?v=7', 'review-draw.js?v=7');
+importScripts('form-engine.js?v=8', 'review-engine.js?v=8', 'review-draw.js?v=8');
 const HZ = 30, SPAN = 14, RD = self.ReviewDraw, num = v => typeof v === 'number' && isFinite(v);
 const CAND = []; for (let l = 11; l < 33; l++) CAND.push([l, l]); [[11, 12], [23, 24], [15, 16], [25, 26], [27, 28]].forEach(c => CAND.push(c));
 const AT_END = /^(Bar tilt|Elbow difference)$/;   // only judged at the end position, as in the review
@@ -9,10 +9,13 @@ let S = null, busy = false;
 self.onmessage = e => {
   const m = e.data;
   if (m.set) { S = Object.assign({ frames:[], reps:[], votes:{}, anch:{}, held:{}, last:-1 }, m.set); return; }
-  if (!S || !m.p && m.p !== null) return;
+  if (m.redo) { m.redo.forEach(q => feed(q)); return; }
+  if (S && (m.p || m.p === null)) feed(m);
+};
+function feed(m){
   S.frames.push({ t:m.t, p:m.p });
   if (!busy) { busy = true; setTimeout(run, 0); }
-};
+}
 function run(){
   try { const out = read(S); if (out) postMessage(out); } catch (e) { postMessage({ error:String(e && e.message || e) }); }
   if (S.frames.length && S.frames[S.frames.length - 1].t > S.last) setTimeout(run, 15); else busy = false;
@@ -62,5 +65,5 @@ function read(S){
   const path = []; if (A.drawSpec.bar) for (let q = Math.max(0, A.n - 45); q <= A.n - 1; q += 3) { const l = A.R.load(q); if (l) path.push([Math.round(l[0]), Math.round(l[1])]); }
   const sp = A.speed[i], up = A.profile.horiz ? A.vFwd[i] : A.vUp[i], P = A.profile.phases;
   return { t:T, view:A.view, reps:S.reps, fresh, live, path, sy:A.drawSpec.shoulderLine && num(A.R.shY(j)) ? A.R.shY(j) : null,
-    speed:num(sp) ? sp : null, moving:sp > 0.05, dir:up > 0 ? A.profile.words[0] : A.profile.words[1], phases:[['into', P.into], ['ext', P.ext], ['out', P.out], ['other', P.other]], phase, cue:A.profile.cues[phase] || '' };
+    speed:num(sp) ? sp : null, moving:sp > 0.05, dir:up > 0 ? A.profile.words[0] : A.profile.words[1], phases:[['into', P.into], ['ext', P.ext], ['out', P.out], ['other', P.other]], phase, cue:A.profile.cues[phase] || '', first:A.profile.cues.into };
 }

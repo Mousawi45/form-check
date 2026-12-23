@@ -1,7 +1,7 @@
 /* Keeps the page, the model library and the 8 MB pose model on the phone, so the gym's signal doesn't matter. */
-const CACHE = 'form-check-live-v7';
-const CORE = ['./', 'index.html', 'pose-runtime.js', 'form-engine.js?v=7', 'exercises.js', 'app.js?v=7', 'pose-model.json', 'manifest.webmanifest',
-  'live-worker.js?v=7', 'form-engine.js', 'review-engine.js', 'review-draw.js', 'review.html', 'review.js', 'review-engine.js?v=7', 'review-draw.js?v=7', 'pose-extract.js', 'set-review.js?v=7', 'set-review.css?v=7',
+const CACHE = 'form-check-live-v8';
+const CORE = ['./', 'index.html', 'pose-runtime.js', 'form-engine.js?v=8', 'exercises.js', 'app.js?v=8', 'pose-model.json', 'manifest.webmanifest',
+  'live-worker.js?v=8', 'live-view.js?v=8', 'pose-worker.js?v=8', 'form-engine.js', 'review-engine.js', 'review-draw.js', 'review.html', 'review.js', 'review-engine.js?v=8', 'review-draw.js?v=8', 'pose-extract.js', 'set-review.js?v=8', 'set-review.css?v=8',
   'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js'];
 /* Set Review's pose library and model are cached the first time they are used (the model is about 30 MB). */
 self.addEventListener('install', e => {

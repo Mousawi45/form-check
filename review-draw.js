@@ -93,7 +93,7 @@
         ctx.beginPath(); ctx.moveTo(Math.max(box.x + 8, p[0] - half), p[1]); ctx.lineTo(Math.min(box.x + box.w - 8, p[0] + half), p[1]); ctx.stroke(); ctx.restore();
         var lx = A.facing > 0 && (A.view === 'side' || A.view === 'oblique') ? p[0] + half * 0.55 : p[0] - half * 0.95;
         if (A.view !== 'side' && A.view !== 'oblique') lx = p[0] + half * 0.55;
-        label(ctx, 'shoulder line', clamp(lx, box.x + 6, box.x + box.w - 120 * k), p[1] + 6 * k, 15 * k);
+        label(ctx, 'shoulder line', clamp(lx, box.x + 6, box.x + box.w - 120 * k), p[1] + 6 * k, Math.min(15 * k, pl.w * 0.036));
       }
     }
     // bar path strobe for the current rep
